@@ -68,7 +68,9 @@ public sealed class WindowsAppearanceService
  }
  private static string CreateWallpaper()
  {
-  var folder=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"NexoraOS","wallpapers");
+  var dataRoot=Environment.GetEnvironmentVariable("NEXORA_DATA_DIR");
+  var root=string.IsNullOrWhiteSpace(dataRoot)?Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"NexoraOS"):Path.GetFullPath(dataRoot);
+  var folder=Path.Combine(root,"wallpapers");
   Directory.CreateDirectory(folder);var file=Path.Combine(folder,"nexora-apple-glass.png");if(File.Exists(file))return file;
   const int w=2560,h=1440;var visual=new DrawingVisual();
   using(var dc=visual.RenderOpen())
