@@ -23,7 +23,18 @@ public sealed class ConfigurationService
  public void SaveOriginal(WindowsSettingsSnapshot s)
  {
   Directory.CreateDirectory(Path.GetDirectoryName(BackupPath)!);
-  if(!File.Exists(BackupPath))File.WriteAllText(BackupPath,JsonSerializer.Serialize(s,_json));
+  WindowsSettingsSnapshot target;
+  if(File.Exists(BackupPath))
+  {
+   try{target=JsonSerializer.Deserialize<WindowsSettingsSnapshot>(File.ReadAllText(BackupPath),_json)??s;}
+   catch{target=s;}
+   foreach(var item in s.RegistrySettings)
+    if(!target.RegistrySettings.Any(x=>x.KeyPath.Equals(item.KeyPath,StringComparison.OrdinalIgnoreCase)&&x.ValueName.Equals(item.ValueName,StringComparison.OrdinalIgnoreCase)))
+     target.RegistrySettings.Add(item);
+   if(string.IsNullOrWhiteSpace(target.WallpaperPath))target.WallpaperPath=s.WallpaperPath;
+  }
+  else target=s;
+  File.WriteAllText(BackupPath,JsonSerializer.Serialize(target,_json));
  }
  public WindowsSettingsSnapshot? LoadOriginal()=>File.Exists(BackupPath)?JsonSerializer.Deserialize<WindowsSettingsSnapshot>(File.ReadAllText(BackupPath),_json):null;
 }
