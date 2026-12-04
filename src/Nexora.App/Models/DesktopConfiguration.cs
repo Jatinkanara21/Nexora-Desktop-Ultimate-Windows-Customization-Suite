@@ -9,6 +9,7 @@ public sealed class DesktopConfiguration
  public bool ApplyGeneratedWallpaper { get; set; } = true;
  public string AccentColor { get; set; } = "#5B9BFF";
  public string? CustomWallpaperPath { get; set; }
+ public List<DockShortcut> DockShortcuts { get; set; } = [];
 }
 public sealed class WindowsSettingsSnapshot
 {
