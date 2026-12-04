@@ -2,6 +2,7 @@ name: Windows release
 on:
   push:
     tags: ["v*"]
+  pull_request:
   workflow_dispatch:
     inputs:
       create_release:
@@ -123,3 +124,24 @@ jobs:
             artifacts/NexoraOS-Checksums.txt
             artifacts/NexoraOS-Release-Notes.md
           fail_on_unmatched_files: true
+
+      - name: Install and uninstall smoke test
+        shell: pwsh
+        run: |
+          $dataDir = Join-Path $env:APPDATA "NexoraOS"
+          New-Item -ItemType Directory -Force $dataDir | Out-Null
+          $configFile = Join-Path $dataDir "config.json"
+          $sentinel = '{"SchemaVersion":1,"ActiveProfile":"CI-Preserved-Profile"}'
+          Set-Content -Path $configFile -Value $sentinel -NoNewline
+          $installDir = Join-Path $env:RUNNER_TEMP "NexoraInstallerSmoke"
+          $setup = (Resolve-Path .\artifacts\installer\NexoraOS-Setup-x64.exe).Path
+          $install = Start-Process -FilePath $setup -ArgumentList @("/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/DIR=$installDir") -Wait -PassThru
+          if ($install.ExitCode -ne 0) { throw "Silent installer exited with code $($install.ExitCode)." }
+          if (!(Test-Path (Join-Path $installDir "NexoraOS.exe"))) { throw "Installed app executable is missing." }
+          $uninstaller = Join-Path $installDir "unins000.exe"
+          if (!(Test-Path $uninstaller)) { throw "Uninstaller was not installed." }
+          $remove = Start-Process -FilePath $uninstaller -ArgumentList @("/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART") -Wait -PassThru
+          if ($remove.ExitCode -ne 0) { throw "Uninstaller exited with code $($remove.ExitCode)." }
+          if (Test-Path $installDir) { throw "Uninstall left the application installation directory behind." }
+          if (!(Test-Path $configFile)) { throw "Uninstall removed user configuration unexpectedly." }
+          if ((Get-Content $configFile -Raw) -ne $sentinel) { throw "Installer overwrote existing user configuration." }
