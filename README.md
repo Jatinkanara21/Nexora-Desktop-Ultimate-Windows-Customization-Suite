@@ -11,11 +11,12 @@ A native Windows 11 desktop personalization suite built with C# and WPF.
 - Generated Nexora wallpaper and custom PNG/JPG/JPEG/BMP wallpaper selection.
 - Native Dynamic Island overlay with live local clock and date.
 - Bottom dock with working Explorer, Notepad, Windows Settings, and default-browser launchers.
+- Add custom `.exe` application shortcuts from the dashboard; shortcuts are persisted and can be removed from the dock context menu.
 - Local system overview widget: clock, date, OS version, logical processor count, and uptime.
 - Portable `.nexora` backup export/import for configuration and original settings snapshot.
 
 ## Not implemented yet
-Media-session integration, battery and notification indicators, custom dock shortcut editing/reordering, auto-hide and multi-monitor dock placement, wallpaper playlists and scheduling, per-monitor wallpapers, expanded taskbar/Start/Explorer settings, privacy-controlled notification and clipboard tools, full visual theme editor, installer/uninstaller, signing, accessibility, and release hardening remain future phases.
+Media-session integration, battery and notification indicators, dock drag/reordering, auto-hide and multi-monitor dock placement, wallpaper playlists and scheduling, per-monitor wallpapers, expanded taskbar/Start/Explorer settings, privacy-controlled notification and clipboard tools, full visual theme editor, installer/uninstaller, signing, accessibility, and release hardening remain future phases.
 
 ## Build
 Requires Windows 11 and .NET 8 SDK. Run `dotnet restore .\\Nexora-OS.sln` then `dotnet build .\\Nexora-OS.sln -c Release`.
