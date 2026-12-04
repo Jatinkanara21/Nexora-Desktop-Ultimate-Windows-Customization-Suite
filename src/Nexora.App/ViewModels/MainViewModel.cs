@@ -30,7 +30,7 @@ public sealed class MainViewModel:INotifyPropertyChanged
   _wallpaperTimer=new DispatcherTimer();
   _wallpaperTimer.Tick+=(_,_)=>AdvanceWallpaper();
   if(_configuration.WallpaperSlideshowEnabled&&_configuration.WallpaperPlaylistPaths.Count>1) StartWallpaperSlideshow();
-  ProfileNames=_themes.BuiltInThemes.Select(t=>t.Name).ToArray();
+  ProfileNames=_themes.BuiltInThemes.Concat(_themes.LoadCustom()).Select(t=>t.Name).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
   _selectedProfile=ProfileNames.Contains(_configuration.ActiveProfile)?_configuration.ActiveProfile:"Nexora Apple Glass";
   QuickSetupCommand=new RelayCommand(_=>{SelectedProfile="Nexora Apple Glass";LoadSelectedProfile();Apply();});
   LoadProfileCommand=new RelayCommand(_=>LoadSelectedProfile());
@@ -47,13 +47,15 @@ public sealed class MainViewModel:INotifyPropertyChanged
   StopWallpaperSlideshowCommand=new RelayCommand(_=>StopWallpaperSlideshow());
   ExportBackupCommand=new RelayCommand(_=>ExportBackup());
   ImportBackupCommand=new RelayCommand(_=>ImportBackup());
+  ExportThemeCommand=new RelayCommand(_=>ExportSelectedTheme());
+  ImportThemeCommand=new RelayCommand(_=>ImportTheme());
  }
- public string[] ProfileNames{get;}
+ public string[] ProfileNames{get; private set;}
  public string SelectedProfile{get=>_selectedProfile;set{_selectedProfile=value;Changed();}}
  public DesktopConfiguration Configuration{get=>_configuration;set{_configuration=value;Changed();}}
  public string Status{get=>_status;set{_status=value;Changed();}}
  public ICommand QuickSetupCommand{get;} public ICommand LoadProfileCommand{get;} public ICommand ApplyCustomCommand{get;} public ICommand RestoreCommand{get;} public ICommand SaveCommand{get;}
- public ICommand ShowIslandCommand{get;} public ICommand ShowDockCommand{get;} public ICommand AddDockShortcutCommand{get;} public ICommand ShowWidgetsCommand{get;} public ICommand ChooseWallpaperCommand{get;} public ICommand AddWallpaperPlaylistCommand{get;} public ICommand StartWallpaperSlideshowCommand{get;} public ICommand StopWallpaperSlideshowCommand{get;} public ICommand ExportBackupCommand{get;} public ICommand ImportBackupCommand{get;}
+ public ICommand ShowIslandCommand{get;} public ICommand ShowDockCommand{get;} public ICommand AddDockShortcutCommand{get;} public ICommand ShowWidgetsCommand{get;} public ICommand ChooseWallpaperCommand{get;} public ICommand AddWallpaperPlaylistCommand{get;} public ICommand StartWallpaperSlideshowCommand{get;} public ICommand StopWallpaperSlideshowCommand{get;} public ICommand ExportBackupCommand{get;} public ICommand ImportBackupCommand{get;} public ICommand ExportThemeCommand{get;} public ICommand ImportThemeCommand{get;}
  private void AddDockShortcut()
  {
   var dialog=new OpenFileDialog{Title="Add an application to the NEXORA dock",Filter="Windows applications (*.exe)|*.exe",CheckFileExists=true};
@@ -133,6 +135,29 @@ public sealed class MainViewModel:INotifyPropertyChanged
   try{_windows.Apply(Configuration);_store.Save(Configuration);Status="Custom wallpaper applied and saved.";Changed(nameof(Configuration));}
   catch(Exception ex){Status="Wallpaper update failed: "+ex.Message;}
  }
+ private void ExportSelectedTheme()
+ {
+  var theme=_themes.GetBuiltIn(SelectedProfile) ?? _themes.LoadCustom().FirstOrDefault(t=>t.Name.Equals(SelectedProfile,StringComparison.OrdinalIgnoreCase));
+  if(theme is null){Status="Select a valid theme to export.";return;}
+  var dialog=new SaveFileDialog{Title="Export NEXORA theme",Filter="NEXORA theme (*.json)|*.json",FileName=theme.Name.Replace(' ','-')+".json"};
+  if(dialog.ShowDialog()!=true)return;
+  try{_themes.Export(theme,dialog.FileName);Status="Theme exported: "+dialog.FileName;}
+  catch(Exception ex){Status="Theme export failed: "+ex.Message;}
+ }
+ private void ImportTheme()
+ {
+  var dialog=new OpenFileDialog{Title="Import NEXORA theme",Filter="NEXORA theme (*.json)|*.json",CheckFileExists=true};
+  if(dialog.ShowDialog()!=true)return;
+  try
+  {
+   var theme=_themes.Import(dialog.FileName);
+   _themes.SaveCustom(theme);
+   ProfileNames=_themes.BuiltInThemes.Concat(_themes.LoadCustom()).Select(t=>t.Name).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+   SelectedProfile=theme.Name;
+   Status="Theme imported. Choose Load profile to review it, then Apply profile to use its supported settings.";
+  }
+  catch(Exception ex){Status="Theme import failed: "+ex.Message;MessageBox.Show(ex.Message,"NEXORA theme import",MessageBoxButton.OK,MessageBoxImage.Warning);}
+ }
  private void ExportBackup()
  {
   var dialog=new SaveFileDialog{Title="Export NEXORA backup",Filter="NEXORA backup (*.nexora)|*.nexora",FileName="Nexora-Backup-"+DateTime.Now.ToString("yyyyMMdd")+".nexora"};
@@ -156,7 +181,7 @@ public sealed class MainViewModel:INotifyPropertyChanged
  }
  private void LoadSelectedProfile()
  {
-  var theme=_themes.GetBuiltIn(SelectedProfile);
+  var theme=_themes.GetBuiltIn(SelectedProfile) ?? _themes.LoadCustom().FirstOrDefault(t=>t.Name.Equals(SelectedProfile,StringComparison.OrdinalIgnoreCase));
   if(theme is null){Status="Selected theme was not found.";return;}
   Configuration.ActiveProfile=theme.Name;
   Configuration.DarkMode=theme.DarkMode;
