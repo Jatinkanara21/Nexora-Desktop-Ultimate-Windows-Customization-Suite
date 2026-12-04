@@ -26,7 +26,8 @@ public sealed class WindowsAppearanceService
   SetDword(Personalize,"SystemUsesLightTheme",c.DarkMode?0:1);
   SetDword(Personalize,"EnableTransparency",c.Transparency?1:0);
   SetDword(ExplorerAdvanced,"TaskbarAl",c.CenterTaskbar?1:0);
-  if(c.ApplyGeneratedWallpaper&&!SystemParametersInfo(SetWallpaper,0,CreateWallpaper(),UpdateIni|SendChange))
+  var wallpaper = !string.IsNullOrWhiteSpace(c.CustomWallpaperPath) && File.Exists(c.CustomWallpaperPath) ? c.CustomWallpaperPath : c.ApplyGeneratedWallpaper ? CreateWallpaper() : null;
+  if(wallpaper is not null && !SystemParametersInfo(SetWallpaper,0,wallpaper,UpdateIni|SendChange))
    throw new InvalidOperationException("Windows did not accept the wallpaper update.");
  }
  public void Restore(WindowsSettingsSnapshot s)
