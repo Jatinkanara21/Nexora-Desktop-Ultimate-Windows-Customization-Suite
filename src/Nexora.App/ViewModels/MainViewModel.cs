@@ -31,7 +31,8 @@ public sealed class MainViewModel:INotifyPropertyChanged
   RestoreCommand=new RelayCommand(_=>Restore());
   SaveCommand=new RelayCommand(_=>{_store.Save(Configuration);Status="Configuration saved locally.";});
   ShowIslandCommand=new RelayCommand(_=>{_island ??= new DynamicIslandWindow();_island.Closed += (_,_)=>_island=null;_island.Show();_island.Activate();});
-  ShowDockCommand=new RelayCommand(_=>{_dock ??= new DesktopDockWindow();_dock.Closed += (_,_)=>_dock=null;_dock.Show();_dock.Activate();});
+  ShowDockCommand=new RelayCommand(_=>{_dock ??= new DesktopDockWindow(Configuration.DockShortcuts,()=>_store.Save(Configuration));_dock.Closed += (_,_)=>_dock=null;_dock.Show();_dock.Activate();});
+  AddDockShortcutCommand=new RelayCommand(_=>AddDockShortcut());
   ShowWidgetsCommand=new RelayCommand(_=>{_widgets ??= new DesktopWidgetsWindow();_widgets.Closed += (_,_)=>_widgets=null;_widgets.Show();_widgets.Activate();});
   ChooseWallpaperCommand=new RelayCommand(_=>ChooseWallpaper());
   ExportBackupCommand=new RelayCommand(_=>ExportBackup());
@@ -42,7 +43,29 @@ public sealed class MainViewModel:INotifyPropertyChanged
  public DesktopConfiguration Configuration{get=>_configuration;set{_configuration=value;Changed();}}
  public string Status{get=>_status;set{_status=value;Changed();}}
  public ICommand QuickSetupCommand{get;} public ICommand LoadProfileCommand{get;} public ICommand ApplyCustomCommand{get;} public ICommand RestoreCommand{get;} public ICommand SaveCommand{get;}
- public ICommand ShowIslandCommand{get;} public ICommand ShowDockCommand{get;} public ICommand ShowWidgetsCommand{get;} public ICommand ChooseWallpaperCommand{get;} public ICommand ExportBackupCommand{get;} public ICommand ImportBackupCommand{get;}
+ public ICommand ShowIslandCommand{get;} public ICommand ShowDockCommand{get;} public ICommand AddDockShortcutCommand{get;} public ICommand ShowWidgetsCommand{get;} public ICommand ChooseWallpaperCommand{get;} public ICommand ExportBackupCommand{get;} public ICommand ImportBackupCommand{get;}
+ private void AddDockShortcut()
+ {
+  var dialog=new OpenFileDialog{Title="Add an application to the NEXORA dock",Filter="Windows applications (*.exe)|*.exe",CheckFileExists=true};
+  if(dialog.ShowDialog()!=true)return;
+  var target=Path.GetFullPath(dialog.FileName);
+  if(!File.Exists(target)||!string.Equals(Path.GetExtension(target),".exe",StringComparison.OrdinalIgnoreCase))
+  {
+   Status="Choose an existing .exe application file.";
+   return;
+  }
+  if(Configuration.DockShortcuts.Any(s=>string.Equals(s.Target,target,StringComparison.OrdinalIgnoreCase)))
+  {
+   Status="That application is already in your dock.";
+   return;
+  }
+  Configuration.DockShortcuts.Add(new DockShortcut{Name=Path.GetFileNameWithoutExtension(target),Target=target});
+  _store.Save(Configuration);
+  _dock?.Close();
+  _dock=null;
+  Status="Application shortcut saved. Reopen the dock to see it.";
+  Changed(nameof(Configuration));
+ }
  private void ChooseWallpaper()
  {
   var dialog=new OpenFileDialog{Title="Choose desktop wallpaper",Filter="Images|*.png;*.jpg;*.jpeg;*.bmp"};
