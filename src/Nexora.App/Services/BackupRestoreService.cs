@@ -6,7 +6,8 @@ namespace Nexora.Services;
 public sealed class BackupRestoreService
 {
  private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
- private readonly string _root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "NexoraOS");
+ private readonly string _root = GetDataRoot();
+ private static string GetDataRoot(){var path=Environment.GetEnvironmentVariable("NEXORA_DATA_DIR");return string.IsNullOrWhiteSpace(path)?Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),"NexoraOS"):Path.GetFullPath(path);}
  public string CreateBackup(string destinationPath, DesktopConfiguration configuration, WindowsSettingsSnapshot? original)
  {
   if (string.IsNullOrWhiteSpace(destinationPath)) throw new ArgumentException("Choose a backup file path.", nameof(destinationPath));
