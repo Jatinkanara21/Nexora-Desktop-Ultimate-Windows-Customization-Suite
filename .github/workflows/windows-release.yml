@@ -37,7 +37,7 @@ jobs:
         run: |
           $testProjects = @(Get-ChildItem -Path . -Recurse -Filter *Tests.csproj)
           if ($testProjects.Count -eq 0) {
-            Write-Host "No dedicated test project exists yet; package smoke tests below are mandatory."
+            Write-Host "No dedicated test project was discovered; package smoke tests below are mandatory."
           } else {
             foreach ($project in $testProjects) {
               dotnet test $project.FullName -c Release --no-build --logger "console;verbosity=normal"
@@ -114,8 +114,8 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.create_release == true)
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.ref_name }}
-          name: NEXORA OS ${{ github.ref_name }}
+          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || format('v1.0.0-manual-{0}', github.run_number) }}
+          name: NEXORA OS ${{ github.ref_type == 'tag' && github.ref_name || format('v1.0.0-manual-{0}', github.run_number) }}
           body_path: artifacts/NexoraOS-Release-Notes.md
           files: |
             artifacts/installer/NexoraOS-Setup-x64.exe
