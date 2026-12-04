@@ -1,0 +1,125 @@
+name: Windows release
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      create_release:
+        description: "Publish a GitHub Release after every validation step succeeds"
+        required: true
+        type: boolean
+        default: false
+permissions:
+  contents: write
+jobs:
+  package:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Install Inno Setup 6
+        shell: pwsh
+        run: choco install innosetup --yes --no-progress
+      - name: Validate theme JSON
+        shell: pwsh
+        run: |
+          Get-ChildItem .\configs -Recurse -Filter *.json | ForEach-Object {
+            Get-Content $_.FullName -Raw | ConvertFrom-Json | Out-Null
+          }
+      - name: Restore NuGet dependencies
+        run: dotnet restore .\Nexora-OS.sln
+      - name: Build Release
+        run: dotnet build .\Nexora-OS.sln -c Release --no-restore -v:minimal
+      - name: Run automated test projects
+        shell: pwsh
+        run: |
+          $testProjects = @(Get-ChildItem -Path . -Recurse -Filter *Tests.csproj)
+          if ($testProjects.Count -eq 0) {
+            Write-Host "No dedicated test project exists yet; package smoke tests below are mandatory."
+          } else {
+            foreach ($project in $testProjects) {
+              dotnet test $project.FullName -c Release --no-build --logger "console;verbosity=normal"
+              if ($LASTEXITCODE -ne 0) { throw "Tests failed: $($project.FullName)" }
+            }
+          }
+      - name: Publish self-contained x64 application
+        shell: pwsh
+        run: |
+          dotnet publish .\src\Nexora.App\Nexora.App.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:IncludeAllContentForSelfExtract=true -o .\artifacts\publish
+          if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed" }
+          if (!(Test-Path .\artifacts\publish\NexoraOS.exe)) { throw "Expected NexoraOS.exe was not produced." }
+          Copy-Item .\artifacts\publish\NexoraOS.exe .\artifacts\publish\NexoraOS-Portable.exe
+      - name: Build installer
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force .\artifacts\installer | Out-Null
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" .\installer\NexoraOS.iss
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup compilation failed" }
+          if (!(Test-Path .\artifacts\installer\NexoraOS-Setup-x64.exe)) { throw "Installer executable missing." }
+      - name: Create portable distribution
+        shell: pwsh
+        run: |
+          $portable = ".\artifacts\portable"
+          New-Item -ItemType Directory -Force $portable | Out-Null
+          Copy-Item .\artifacts\publish\* $portable -Recurse -Force
+          New-Item -ItemType Directory -Force "$portable\PortableData" | Out-Null
+          Set-Content -Path "$portable\PortableData\.keep" -Value "Portable NEXORA data is stored here."
+          Set-Content -Path "$portable\PORTABLE-MODE.txt" -Value "NEXORA OS portable mode stores settings in the PortableData folder beside NexoraOS-Portable.exe. No administrator rights are required. Windows appearance changes occur only after you choose Apply in the app."
+          Compress-Archive -Path "$portable\*" -DestinationPath .\artifacts\NexoraOS-Portable-x64.zip -CompressionLevel Optimal -Force
+      - name: Package smoke tests
+        shell: pwsh
+        run: |
+          $installer = Get-Item .\artifacts\installer\NexoraOS-Setup-x64.exe
+          $portableZip = Get-Item .\artifacts\NexoraOS-Portable-x64.zip
+          if ($installer.Length -lt 1MB) { throw "Installer is unexpectedly small." }
+          if ($portableZip.Length -lt 1MB) { throw "Portable archive is unexpectedly small." }
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $zip = [System.IO.Compression.ZipFile]::OpenRead($portableZip.FullName)
+          try {
+            $names = $zip.Entries.FullName
+            if ($names -notcontains "NexoraOS-Portable.exe") { throw "Portable executable missing from ZIP." }
+            if (!($names -contains "PortableData/.keep")) { throw "PortableData folder missing from ZIP." }
+          } finally { $zip.Dispose() }
+      - name: Generate release notes and checksums
+        shell: pwsh
+        run: |
+          $tag = if ("${{ github.ref_type }}" -eq "tag") { "${{ github.ref_name }}" } else { "manual-${{ github.run_number }}" }
+          @"
+          # NEXORA OS $tag
+
+          Windows x64 distribution. Includes the self-contained .NET 8 WPF application, a per-user installer, and a portable ZIP.
+
+          - Installer: NexoraOS-Setup-x64.exe
+          - Portable: NexoraOS-Portable-x64.zip
+          - Portable settings are isolated in the PortableData folder.
+          - Installer preserves user settings during upgrades and uninstall.
+          - No code signature is claimed unless a signed release is configured separately.
+          "@ | Set-Content .\artifacts\NexoraOS-Release-Notes.md
+          $assets = @(".\artifacts\installer\NexoraOS-Setup-x64.exe", ".\artifacts\NexoraOS-Portable-x64.zip")
+          Get-FileHash $assets -Algorithm SHA256 | ForEach-Object { "$($_.Hash)  $([IO.Path]::GetFileName($_.Path))" } | Set-Content .\artifacts\NexoraOS-Checksums.txt
+      - name: Upload verified build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: NexoraOS-Windows-x64
+          path: |
+            artifacts/installer/NexoraOS-Setup-x64.exe
+            artifacts/NexoraOS-Portable-x64.zip
+            artifacts/NexoraOS-Checksums.txt
+            artifacts/NexoraOS-Release-Notes.md
+          if-no-files-found: error
+          retention-days: 90
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.create_release == true)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: NEXORA OS ${{ github.ref_name }}
+          body_path: artifacts/NexoraOS-Release-Notes.md
+          files: |
+            artifacts/installer/NexoraOS-Setup-x64.exe
+            artifacts/NexoraOS-Portable-x64.zip
+            artifacts/NexoraOS-Checksums.txt
+            artifacts/NexoraOS-Release-Notes.md
+          fail_on_unmatched_files: true
