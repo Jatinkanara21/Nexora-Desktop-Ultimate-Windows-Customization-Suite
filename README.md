@@ -2,7 +2,7 @@
 
 A native Windows 11 desktop personalization suite built with C# and WPF.
 
-**Current status: Phases 1–9 implementation modules plus Windows x64 packaging work in progress.**
+**Current status: Phases 1–10 implemented, including a verified Windows x64 installer and portable package build.**
 
 ## Implemented
 - WPF dashboard with Quick Setup and Custom Setup.
@@ -18,7 +18,7 @@ A native Windows 11 desktop personalization suite built with C# and WPF.
 - Portable `.nexora` backup export/import for configuration and original settings snapshot.
 
 ## Not implemented yet
-Media-session integration, battery and notification indicators, dock auto-hide and multi-monitor dock placement, per-monitor wallpapers, additional version-aware taskbar/Start/Explorer settings, privacy-controlled notification and clipboard tools, full visual theme editor and live preview, installer/uninstaller, signing, accessibility, and release hardening remain future phases.
+Media-session integration, battery and notification indicators, dock auto-hide and multi-monitor dock placement, per-monitor wallpapers, additional version-aware taskbar/Start/Explorer settings, privacy-controlled notification and clipboard tools, full visual theme editor and live preview, media/session integration, accessibility, and the in-app update/rollback system remain future phases.
 
 ## Build
 Requires Windows 11 and .NET 8 SDK. Run `dotnet restore .\\Nexora-OS.sln` then `dotnet build .\\Nexora-OS.sln -c Release`.
@@ -41,7 +41,7 @@ GitHub Actions validates JSON profiles, builds on Windows, publishes a self-cont
 
 ## Windows distribution
 
-The Windows release workflow is defined in `.github/workflows/windows-release.yml`. It builds a self-contained .NET 8 x64 application, packages a per-user Inno Setup installer, creates a portable ZIP, performs package smoke checks, and uploads the outputs. A GitHub Release is created only for a version tag (`v*`) or an explicitly enabled manual release workflow run.
+The Windows release workflow is defined in `.github/workflows/windows-release.yml`. It builds a self-contained .NET 8 x64 application, packages a per-user Inno Setup installer, creates a portable ZIP, performs package smoke checks, and uploads the outputs. A GitHub Release is created only for a version tag (`v*`). Manual workflow dispatch builds and uploads artifacts without publishing a release.
 
 Expected release assets:
 - `NexoraOS-Setup-x64.exe` — per-user installer, Start menu shortcut, optional desktop shortcut, optional sign-in startup, and standard uninstaller.
@@ -50,6 +50,6 @@ Expected release assets:
 
 The installed application stores settings in `%AppData%\NexoraOS`. The portable executable stores configuration, custom themes, backups, and generated wallpaper data in `PortableData` beside the executable. Portable mode does not automatically apply Windows changes; the user must explicitly choose Apply in the dashboard.
 
-The installer is per-user and does not request administrator elevation. Uninstall removes the installed application and shortcuts but intentionally preserves user configuration and original-settings snapshots. No digital signature is claimed unless a valid signing certificate is configured and the release pipeline is extended to sign and verify the artifacts.
+The installer is per-user and does not request administrator elevation. Uninstall removes the installed application and shortcuts but intentionally preserves user configuration and original-settings snapshots. Optional Authenticode signing and signature verification are supported when the GitHub Actions secrets `NEXORA_SIGNING_CERT_BASE64` and `NEXORA_SIGNING_CERT_PASSWORD` are configured. This build had no signing certificate configured and is unsigned.
 
-**Release status:** Packaging source and CI workflow are committed on the phase-10 branch. A release asset is not considered available until the Windows workflow passes and the resulting GitHub Release is verified.
+**Build verification:** GitHub Actions run `47270536725` passed on Windows: .NET build, portable-storage tests, self-contained publish, Inno Setup compilation, portable ZIP checks, and silent installer install/uninstall with user-configuration preservation. The resulting workflow artifact is available from [this run](https://github.com/Jatinkanara21/Nexora-Desktop-Ultimate-Windows-Customization-Suite/actions/runs/47270536725). A GitHub Release page asset is created after the `v*` tag is pushed.
