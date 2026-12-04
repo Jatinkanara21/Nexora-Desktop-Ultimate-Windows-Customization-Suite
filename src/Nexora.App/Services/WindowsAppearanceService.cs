@@ -19,7 +19,11 @@ public sealed class WindowsAppearanceService
   s.RegistrySettings.Add(CaptureDword(Personalize,"AppsUseLightTheme"));
   s.RegistrySettings.Add(CaptureDword(Personalize,"SystemUsesLightTheme"));
   s.RegistrySettings.Add(CaptureDword(Personalize,"EnableTransparency"));
-  s.RegistrySettings.Add(CaptureDword(ExplorerAdvanced,"TaskbarAl"));return s;
+  s.RegistrySettings.Add(CaptureDword(ExplorerAdvanced,"TaskbarAl"));
+  s.RegistrySettings.Add(CaptureDword(ExplorerAdvanced,"HideFileExt"));
+  s.RegistrySettings.Add(CaptureDword(ExplorerAdvanced,"Hidden"));
+  s.RegistrySettings.Add(CaptureDword(ExplorerAdvanced,"LaunchTo"));
+  s.RegistrySettings.Add(CaptureDword(ExplorerAdvanced,"UseCompactMode"));return s;
  }
  public void Apply(DesktopConfiguration c)
  {
@@ -27,9 +31,18 @@ public sealed class WindowsAppearanceService
   SetDword(Personalize,"SystemUsesLightTheme",c.DarkMode?0:1);
   SetDword(Personalize,"EnableTransparency",c.Transparency?1:0);
   SetDword(ExplorerAdvanced,"TaskbarAl",c.CenterTaskbar?1:0);
+  SetDword(ExplorerAdvanced,"HideFileExt",c.ShowFileExtensions?0:1);
+  SetDword(ExplorerAdvanced,"Hidden",c.ShowHiddenFiles?1:2);
+  SetDword(ExplorerAdvanced,"LaunchTo",c.OpenExplorerToThisPC?1:2);
+  SetDword(ExplorerAdvanced,"UseCompactMode",c.CompactExplorerView?1:0);
   var wallpaper = !string.IsNullOrWhiteSpace(c.CustomWallpaperPath) && File.Exists(c.CustomWallpaperPath) ? c.CustomWallpaperPath : c.ApplyGeneratedWallpaper ? CreateWallpaper() : null;
   if(wallpaper is not null && !SystemParametersInfo(SetWallpaper,0,wallpaper,UpdateIni|SendChange))
    throw new InvalidOperationException("Windows did not accept the wallpaper update.");
+ }
+ public void ApplyWallpaper(string path)
+ {
+  if(!Path.IsPathFullyQualified(path)||!File.Exists(path))throw new FileNotFoundException("Wallpaper image was not found.",path);
+  if(!SystemParametersInfo(SetWallpaper,0,path,UpdateIni|SendChange))throw new InvalidOperationException("Windows did not accept the wallpaper update.");
  }
  public void Restore(WindowsSettingsSnapshot s)
  {
