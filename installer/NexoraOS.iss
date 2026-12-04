@@ -70,9 +70,9 @@ var
 begin
   if CurStep = ssPostInstall then
   begin
-    DataDir := ExpandConstant('{userappdata}\\NexoraOS');
+    DataDir := ExpandConstant('{userappdata}\NexoraOS');
     ForceDirectories(DataDir);
-    ConfigPath := DataDir + '\\config.json';
+    ConfigPath := DataDir + '\config.json';
     if not FileExists(ConfigPath) then
     begin
       case ThemePage.SelectedValueIndex of
