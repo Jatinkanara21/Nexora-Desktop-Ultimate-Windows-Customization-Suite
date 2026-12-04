@@ -16,7 +16,7 @@ A native Windows 11 desktop personalization suite built with C# and WPF.
 - Portable `.nexora` backup export/import for configuration and original settings snapshot.
 
 ## Not implemented yet
-Media-session integration, battery and notification indicators, dock drag/reordering, auto-hide and multi-monitor dock placement, wallpaper playlists and scheduling, per-monitor wallpapers, expanded taskbar/Start/Explorer settings, privacy-controlled notification and clipboard tools, full visual theme editor, installer/uninstaller, signing, accessibility, and release hardening remain future phases.
+Media-session integration, battery and notification indicators, dock drag/reordering, auto-hide and multi-monitor dock placement, per-monitor wallpapers, expanded taskbar/Start/Explorer settings, privacy-controlled notification and clipboard tools, full visual theme editor, installer/uninstaller, signing, accessibility, and release hardening remain future phases.
 
 ## Build
 Requires Windows 11 and .NET 8 SDK. Run `dotnet restore .\\Nexora-OS.sln` then `dotnet build .\\Nexora-OS.sln -c Release`.
