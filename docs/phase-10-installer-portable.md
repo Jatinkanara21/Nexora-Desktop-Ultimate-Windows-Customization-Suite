@@ -19,11 +19,11 @@ The installer does not disable Defender, bypass SmartScreen, modify protected Wi
 
 ## Build and release
 
-The workflow restores, builds, checks for dedicated test projects, publishes self-contained x64 output with native-library extraction, compiles the Inno Setup installer, creates the portable archive, runs package smoke checks, generates SHA-256 checksums, and uploads the four release files. Tag pushes matching v* publish a GitHub Release only after all preceding steps succeed. Manual workflow dispatch defaults to artifact-only and requires explicit release selection.
+The workflow restores, builds, runs the portable-storage test project, publishes self-contained x64 output with native-library extraction, compiles the Inno Setup installer, creates the portable archive, checks package contents, installs and uninstalls the installer silently while verifying user settings are preserved, generates SHA-256 checksums, and uploads the four release files. Tag pushes matching v* publish a GitHub Release only after all preceding steps succeed. Manual workflow dispatch builds and uploads artifacts only.
 
 ## Current limitations
 
 - ARM64 is intentionally not published until it has its own validated build and package test.
-- The current repository has no dedicated automated test project. The workflow reports that fact and runs mandatory package smoke checks; it does not misrepresent those checks as unit tests.
-- Update checking, in-app update download/confirmation, transactional update rollback, custom installer artwork, and code signing are not implemented by this packaging phase.
-- No signature is claimed. Configure a trusted code-signing certificate and add signing plus signature-verification steps before claiming signed releases.
+- The automated test project verifies that configuration and custom themes use the portable data root. The workflow also performs package-content and actual installer lifecycle smoke tests.
+- Update checking, in-app update download/confirmation, transactional update rollback, and custom installer artwork are not implemented by this packaging phase.
+- Optional Authenticode signing is supported by the workflow when `NEXORA_SIGNING_CERT_BASE64` and `NEXORA_SIGNING_CERT_PASSWORD` repository secrets contain a valid certificate and password. The current build is unsigned because no certificate was configured.
