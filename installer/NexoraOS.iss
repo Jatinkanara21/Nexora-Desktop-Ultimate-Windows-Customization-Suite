@@ -32,7 +32,7 @@ Name: "startup"; Description: "Launch NEXORA OS automatically when I sign in"; G
 Name: "launchafterinstall"; Description: "Launch NEXORA OS after installation"; GroupDescription: "Finish:"; Flags: checkedonce
 
 [Files]
-Source: "..\artifacts\publish\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\artifacts\publish\*"; DestDir: "{app}"; Excludes: "NexoraOS-Portable.exe"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{group}\NEXORA OS"; Filename: "{app}\{#AppExeName}"; WorkingDir: "{app}"
