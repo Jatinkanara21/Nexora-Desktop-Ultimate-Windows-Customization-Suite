@@ -31,6 +31,11 @@ public sealed class WindowsAppearanceService
   if(wallpaper is not null && !SystemParametersInfo(SetWallpaper,0,wallpaper,UpdateIni|SendChange))
    throw new InvalidOperationException("Windows did not accept the wallpaper update.");
  }
+ public void ApplyWallpaper(string path)
+ {
+  if(!Path.IsPathFullyQualified(path)||!File.Exists(path))throw new FileNotFoundException("Wallpaper image was not found.",path);
+  if(!SystemParametersInfo(SetWallpaper,0,path,UpdateIni|SendChange))throw new InvalidOperationException("Windows did not accept the wallpaper update.");
+ }
  public void Restore(WindowsSettingsSnapshot s)
  {
   foreach(var item in s.RegistrySettings)
