@@ -6,6 +6,10 @@ public sealed class DesktopConfiguration
  public bool DarkMode { get; set; } = true;
  public bool CenterTaskbar { get; set; } = true;
  public bool Transparency { get; set; } = true;
+ public bool ShowFileExtensions { get; set; } = true;
+ public bool ShowHiddenFiles { get; set; }
+ public bool OpenExplorerToThisPC { get; set; } = true;
+ public bool CompactExplorerView { get; set; }
  public bool ApplyGeneratedWallpaper { get; set; } = true;
  public string AccentColor { get; set; } = "#5B9BFF";
  public string? CustomWallpaperPath { get; set; }
