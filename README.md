@@ -16,15 +16,16 @@ A native Windows 11 desktop personalization suite built with C# and WPF.
 - Drag-and-drop reordering of custom dock shortcuts; order is persisted in the NEXORA configuration.
 - Local system overview widget: clock, date, OS version, logical processor count, and uptime.
 - Portable `.nexora` backup export/import for configuration and original settings snapshot.
+- Windows x64 self-contained apphost, Inno Setup installer/uninstaller, and isolated portable ZIP distribution.
 
 ## Not implemented yet
-Media-session integration, battery and notification indicators, dock auto-hide and multi-monitor dock placement, per-monitor wallpapers, additional version-aware taskbar/Start/Explorer settings, privacy-controlled notification and clipboard tools, full visual theme editor and live preview, media/session integration, accessibility, and the in-app update/rollback system remain future phases.
+Media-session integration, battery and notification indicators, dock auto-hide and multi-monitor dock placement, per-monitor wallpapers, additional version-aware taskbar/Start/Explorer settings, privacy-controlled notification and clipboard tools, full visual theme editor and live preview, media-session integration, accessibility, and the in-app update/rollback system remain future phases.
 
 ## Build
 Requires Windows 11 and .NET 8 SDK. Run `dotnet restore .\\Nexora-OS.sln` then `dotnet build .\\Nexora-OS.sln -c Release`.
 
 ## Data storage
-Configuration and original snapshot are stored under `%AppData%\\NexoraOS`. Generated wallpapers are stored under `%LocalAppData%\\NexoraOS\\wallpapers`. Backup archives are saved to a location selected by the user.
+Installed configuration and original snapshots are stored under `%AppData%\\NexoraOS`. Installed generated wallpapers are stored under `%LocalAppData%\\NexoraOS\\wallpapers`. Portable configuration, themes, backups, and generated wallpapers are stored beside the portable executable under `PortableData`.
 
 ## Safety
 - No protected Windows files are patched or replaced.
