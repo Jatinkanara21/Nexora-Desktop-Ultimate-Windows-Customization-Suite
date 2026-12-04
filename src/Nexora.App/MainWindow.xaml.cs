@@ -1,0 +1,1 @@
+using System.Windows;using Nexora.ViewModels;namespace Nexora;public partial class MainWindow:Window{public MainWindow(){InitializeComponent();DataContext=new MainViewModel();}}

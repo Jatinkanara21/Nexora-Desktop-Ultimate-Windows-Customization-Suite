@@ -1,0 +1,25 @@
+namespace Nexora.Models;
+public sealed class DesktopConfiguration
+{
+ public int SchemaVersion { get; set; } = 1;
+ public string ActiveProfile { get; set; } = "Nexora Apple Glass";
+ public bool DarkMode { get; set; } = true;
+ public bool CenterTaskbar { get; set; } = true;
+ public bool Transparency { get; set; } = true;
+ public bool ApplyGeneratedWallpaper { get; set; } = true;
+ public string AccentColor { get; set; } = "#5B9BFF";
+}
+public sealed class WindowsSettingsSnapshot
+{
+ public int SchemaVersion { get; set; } = 1;
+ public DateTimeOffset CapturedAt { get; set; } = DateTimeOffset.UtcNow;
+ public string? WallpaperPath { get; set; }
+ public List<RegistrySettingSnapshot> RegistrySettings { get; set; } = [];
+}
+public sealed class RegistrySettingSnapshot
+{
+ public string KeyPath { get; set; } = "";
+ public string ValueName { get; set; } = "";
+ public bool Existed { get; set; }
+ public int? DwordValue { get; set; }
+}
