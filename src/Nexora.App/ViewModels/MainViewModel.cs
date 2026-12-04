@@ -15,6 +15,7 @@ public sealed class MainViewModel:INotifyPropertyChanged
  private readonly BackupRestoreService _backup=new();
  private DynamicIslandWindow? _island;
  private DesktopDockWindow? _dock;
+ private DesktopWidgetsWindow? _widgets;
  private DesktopConfiguration _configuration;
  private string _status="Choose Quick Setup or select a profile.";
  private string _selectedProfile="Nexora Apple Glass";
@@ -31,6 +32,8 @@ public sealed class MainViewModel:INotifyPropertyChanged
   SaveCommand=new RelayCommand(_=>{_store.Save(Configuration);Status="Configuration saved locally.";});
   ShowIslandCommand=new RelayCommand(_=>{_island ??= new DynamicIslandWindow();_island.Closed += (_,_)=>_island=null;_island.Show();_island.Activate();});
   ShowDockCommand=new RelayCommand(_=>{_dock ??= new DesktopDockWindow();_dock.Closed += (_,_)=>_dock=null;_dock.Show();_dock.Activate();});
+  ShowWidgetsCommand=new RelayCommand(_=>{_widgets ??= new DesktopWidgetsWindow();_widgets.Closed += (_,_)=>_widgets=null;_widgets.Show();_widgets.Activate();});
+  ChooseWallpaperCommand=new RelayCommand(_=>ChooseWallpaper());
   ExportBackupCommand=new RelayCommand(_=>ExportBackup());
   ImportBackupCommand=new RelayCommand(_=>ImportBackup());
  }
@@ -39,7 +42,16 @@ public sealed class MainViewModel:INotifyPropertyChanged
  public DesktopConfiguration Configuration{get=>_configuration;set{_configuration=value;Changed();}}
  public string Status{get=>_status;set{_status=value;Changed();}}
  public ICommand QuickSetupCommand{get;} public ICommand LoadProfileCommand{get;} public ICommand ApplyCustomCommand{get;} public ICommand RestoreCommand{get;} public ICommand SaveCommand{get;}
- public ICommand ShowIslandCommand{get;} public ICommand ShowDockCommand{get;} public ICommand ExportBackupCommand{get;} public ICommand ImportBackupCommand{get;}
+ public ICommand ShowIslandCommand{get;} public ICommand ShowDockCommand{get;} public ICommand ShowWidgetsCommand{get;} public ICommand ChooseWallpaperCommand{get;} public ICommand ExportBackupCommand{get;} public ICommand ImportBackupCommand{get;}
+ private void ChooseWallpaper()
+ {
+  var dialog=new OpenFileDialog{Title="Choose desktop wallpaper",Filter="Images|*.png;*.jpg;*.jpeg;*.bmp"};
+  if(dialog.ShowDialog()!=true)return;
+  Configuration.CustomWallpaperPath=dialog.FileName;
+  Configuration.ApplyGeneratedWallpaper=false;
+  try{_windows.Apply(Configuration);_store.Save(Configuration);Status="Custom wallpaper applied and saved.";Changed(nameof(Configuration));}
+  catch(Exception ex){Status="Wallpaper update failed: "+ex.Message;}
+ }
  private void ExportBackup()
  {
   var dialog=new SaveFileDialog{Title="Export NEXORA backup",Filter="NEXORA backup (*.nexora)|*.nexora",FileName="Nexora-Backup-"+DateTime.Now.ToString("yyyyMMdd")+".nexora"};
