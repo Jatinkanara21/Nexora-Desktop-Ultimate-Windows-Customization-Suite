@@ -1,45 +1,47 @@
 name: Windows release
+
 on:
   push:
     tags: ["v*"]
   pull_request:
   workflow_dispatch:
+
 permissions:
   contents: write
+
 jobs:
   package:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up .NET 8
+        uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 8.0.x
+
       - name: Install Inno Setup 6
         shell: pwsh
         run: choco install innosetup --yes --no-progress
+
       - name: Validate theme JSON
         shell: pwsh
         run: |
           Get-ChildItem .\configs -Recurse -Filter *.json | ForEach-Object {
             Get-Content $_.FullName -Raw | ConvertFrom-Json | Out-Null
           }
+
       - name: Restore NuGet dependencies
         run: dotnet restore .\Nexora-OS.sln
+
       - name: Build Release
         run: dotnet build .\Nexora-OS.sln -c Release --no-restore -v:minimal
-      - name: Run automated test projects
-        shell: pwsh
-        run: |
-          $testProjects = @(Get-ChildItem -Path . -Recurse -Filter *Tests.csproj)
-          if ($testProjects.Count -eq 0) {
-            Write-Host "No dedicated test project was discovered; package smoke tests below are mandatory."
-          } else {
-            foreach ($project in $testProjects) {
-              dotnet test $project.FullName -c Release --no-build --logger "console;verbosity=normal"
-              if ($LASTEXITCODE -ne 0) { throw "Tests failed: $($project.FullName)" }
-            }
-          }
-      - name: Publish self-contained x64 application
+
+      - name: Run automated tests
+        run: dotnet test .\tests\Nexora.Tests\Nexora.Tests.csproj -c Release --no-build --logger "console;verbosity=normal"
+
+      - name: Publish self-contained Windows x64 application
         shell: pwsh
         run: |
           dotnet publish .\src\Nexora.App\Nexora.App.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:IncludeAllContentForSelfExtract=true -o .\artifacts\publish
@@ -50,14 +52,11 @@ jobs:
       - name: Sign application binaries when certificate is configured
         shell: pwsh
         env:
-          SIGNING_CERT_BASE64: ${{ secrets.NEXORA_SIGNING_CERT_BASE64 }}
-          SIGNING_CERT_PASSWORD: ${{ secrets.NEXORA_SIGNING_CERT_PASSWORD }}
-        run: |
-          if ([string]::IsNullOrWhiteSpace($env:SIGNING_CERT_BASE64) -or [string]::IsNullOrWhiteSpace($env:SIGNING_CERT_PASSWORD)) { Write-Host "No signing certificate configured; skipping signing."; exit 0 }
-          $pfx = Join-Path $env:RUNNER_TEMP "nexora-signing.pfx"
-          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:SIGNING_CERT_BASE64))
-          $signtool = Get-ChildItem "$env:ProgramFiles(x86)\Windows Kits\10\bin" -Filter signtool.exe -Recurse -ErrorAction Stop |
-            Where-Object { $_.FullName -match '\\x64\\signtool.exe      - name: Build installer
+          NEXORA_SIGNING_CERT_BASE64: ${{ secrets.NEXORA_SIGNING_CERT_BASE64 }}
+          NEXORA_SIGNING_CERT_PASSWORD: ${{ secrets.NEXORA_SIGNING_CERT_PASSWORD }}
+        run: .\scripts\Sign-ReleaseFiles.ps1 -Files @(".\artifacts\publish\NexoraOS.exe", ".\artifacts\publish\NexoraOS-Portable.exe")
+
+      - name: Build installer
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force .\artifacts\installer | Out-Null
@@ -68,14 +67,11 @@ jobs:
       - name: Sign installer when certificate is configured
         shell: pwsh
         env:
-          SIGNING_CERT_BASE64: ${{ secrets.NEXORA_SIGNING_CERT_BASE64 }}
-          SIGNING_CERT_PASSWORD: ${{ secrets.NEXORA_SIGNING_CERT_PASSWORD }}
-        run: |
-          if ([string]::IsNullOrWhiteSpace($env:SIGNING_CERT_BASE64) -or [string]::IsNullOrWhiteSpace($env:SIGNING_CERT_PASSWORD)) { Write-Host "No signing certificate configured; skipping signing."; exit 0 }
-          $pfx = Join-Path $env:RUNNER_TEMP "nexora-signing.pfx"
-          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:SIGNING_CERT_BASE64))
-          $signtool = Get-ChildItem "$env:ProgramFiles(x86)\Windows Kits\10\bin" -Filter signtool.exe -Recurse -ErrorAction Stop |
-            Where-Object { $_.FullName -match '\\x64\\signtool.exe      - name: Create portable distribution
+          NEXORA_SIGNING_CERT_BASE64: ${{ secrets.NEXORA_SIGNING_CERT_BASE64 }}
+          NEXORA_SIGNING_CERT_PASSWORD: ${{ secrets.NEXORA_SIGNING_CERT_PASSWORD }}
+        run: .\scripts\Sign-ReleaseFiles.ps1 -Files @(".\artifacts\installer\NexoraOS-Setup-x64.exe")
+
+      - name: Create portable distribution
         shell: pwsh
         run: |
           $portable = ".\artifacts\portable"
@@ -85,7 +81,8 @@ jobs:
           Set-Content -Path "$portable\PortableData\README.txt" -Value "Portable NEXORA data is stored here."
           Set-Content -Path "$portable\PORTABLE-MODE.txt" -Value "NEXORA OS portable mode stores settings in the PortableData folder beside NexoraOS-Portable.exe. No administrator rights are required. Windows appearance changes occur only after you choose Apply in the app."
           Compress-Archive -Path "$portable\*" -DestinationPath .\artifacts\NexoraOS-Portable-x64.zip -CompressionLevel Optimal -Force
-      - name: Package smoke tests
+
+      - name: Verify package contents
         shell: pwsh
         run: |
           $installer = Get-Item .\artifacts\installer\NexoraOS-Setup-x64.exe
@@ -99,34 +96,7 @@ jobs:
             if ($names -notcontains "NexoraOS-Portable.exe") { throw "Portable executable missing from ZIP." }
             if (!($names -contains "PortableData/README.txt")) { throw "PortableData folder missing from ZIP." }
           } finally { $zip.Dispose() }
-      - name: Generate release notes and checksums
-        shell: pwsh
-        run: |
-          $tag = if ("${{ github.ref_type }}" -eq "tag") { "${{ github.ref_name }}" } else { "manual-${{ github.run_number }}" }
-          @"
-          # NEXORA OS $tag
 
-          Windows x64 distribution. Includes the self-contained .NET 8 WPF application, a per-user installer, and a portable ZIP.
-
-          - Installer: NexoraOS-Setup-x64.exe
-          - Portable: NexoraOS-Portable-x64.zip
-          - Portable settings are isolated in the PortableData folder.
-          - Installer preserves user settings during upgrades and uninstall.
-          - No code signature is claimed unless a signed release is configured separately.
-          "@ | Set-Content .\artifacts\NexoraOS-Release-Notes.md
-          $assets = @(".\artifacts\installer\NexoraOS-Setup-x64.exe", ".\artifacts\NexoraOS-Portable-x64.zip")
-          Get-FileHash $assets -Algorithm SHA256 | ForEach-Object { "$($_.Hash)  $([IO.Path]::GetFileName($_.Path))" } | Set-Content .\artifacts\NexoraOS-Checksums.txt
-      - name: Upload verified build artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: NexoraOS-Windows-x64
-          path: |
-            artifacts/installer/NexoraOS-Setup-x64.exe
-            artifacts/NexoraOS-Portable-x64.zip
-            artifacts/NexoraOS-Checksums.txt
-            artifacts/NexoraOS-Release-Notes.md
-          if-no-files-found: error
-          retention-days: 90
       - name: Install and uninstall smoke test
         shell: pwsh
         run: |
@@ -147,6 +117,40 @@ jobs:
           if (Test-Path $installDir) { throw "Uninstall left the application installation directory behind." }
           if (!(Test-Path $configFile)) { throw "Uninstall removed user configuration unexpectedly." }
           if ((Get-Content $configFile -Raw) -ne $sentinel) { throw "Installer overwrote existing user configuration." }
+
+      - name: Generate release notes and SHA-256 checksums
+        shell: pwsh
+        run: |
+          $tag = if ("${{ github.ref_type }}" -eq "tag") { "${{ github.ref_name }}" } else { "manual-${{ github.run_number }}" }
+          $signature = if ([string]::IsNullOrWhiteSpace($env:NEXORA_SIGNING_CERT_BASE64)) { "Unsigned (no certificate configured)" } else { "Authenticode signing configured; verification ran in CI" }
+          @"
+          # NEXORA OS $tag
+
+          Windows x64 distribution with a self-contained .NET 8 WPF application, per-user installer, and portable ZIP.
+
+          - Installer: NexoraOS-Setup-x64.exe
+          - Portable: NexoraOS-Portable-x64.zip
+          - Checksums: NexoraOS-Checksums.txt
+          - Portable settings are isolated in the PortableData folder.
+          - Installer preserves user settings during upgrades and uninstall.
+          - Signature status: $signature
+          "@ | Set-Content .\artifacts\NexoraOS-Release-Notes.md
+          $assets = @(".\artifacts\installer\NexoraOS-Setup-x64.exe", ".\artifacts\NexoraOS-Portable-x64.zip")
+          Get-FileHash $assets -Algorithm SHA256 | ForEach-Object { "$($_.Hash)  $([IO.Path]::GetFileName($_.Path))" } | Set-Content .\artifacts\NexoraOS-Checksums.txt
+        env:
+          NEXORA_SIGNING_CERT_BASE64: ${{ secrets.NEXORA_SIGNING_CERT_BASE64 }}
+
+      - name: Upload verified build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: NexoraOS-Windows-x64
+          path: |
+            artifacts/installer/NexoraOS-Setup-x64.exe
+            artifacts/NexoraOS-Portable-x64.zip
+            artifacts/NexoraOS-Checksums.txt
+            artifacts/NexoraOS-Release-Notes.md
+          if-no-files-found: error
+          retention-days: 90
 
       - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
@@ -154,310 +158,6 @@ jobs:
         with:
           tag_name: ${{ github.ref_name }}
           name: NEXORA OS ${{ github.ref_name }}
-          body_path: artifacts/NexoraOS-Release-Notes.md
-          files: |
-            artifacts/installer/NexoraOS-Setup-x64.exe
-            artifacts/NexoraOS-Portable-x64.zip
-            artifacts/NexoraOS-Checksums.txt
-            artifacts/NexoraOS-Release-Notes.md
-          fail_on_unmatched_files: true
- } |
-            Sort-Object FullName -Descending | Select-Object -First 1
-          if (!$signtool) { throw "Windows SDK signtool.exe was not found." }
-          foreach ($file in @(".\artifacts\publish\NexoraOS.exe", ".\artifacts\publish\NexoraOS-Portable.exe")) {
-            & $signtool.FullName sign /f $pfx /p $env:SIGNING_CERT_PASSWORD /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 $file
-            if ($LASTEXITCODE -ne 0) { throw "Signing failed for $file" }
-            & $signtool.FullName verify /pa /v $file
-            if ($LASTEXITCODE -ne 0) { throw "Signature verification failed for $file" }
-          }
-          Remove-Item $pfx -Force
-
-      - name: Build installer
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force .\artifacts\installer | Out-Null
-          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" .\installer\NexoraOS.iss
-          if ($LASTEXITCODE -ne 0) { throw "Inno Setup compilation failed" }
-          if (!(Test-Path .\artifacts\installer\NexoraOS-Setup-x64.exe)) { throw "Installer executable missing." }
-      - name: Create portable distribution
-        shell: pwsh
-        run: |
-          $portable = ".\artifacts\portable"
-          New-Item -ItemType Directory -Force $portable | Out-Null
-          Copy-Item .\artifacts\publish\* $portable -Recurse -Force
-          New-Item -ItemType Directory -Force "$portable\PortableData" | Out-Null
-          Set-Content -Path "$portable\PortableData\README.txt" -Value "Portable NEXORA data is stored here."
-          Set-Content -Path "$portable\PORTABLE-MODE.txt" -Value "NEXORA OS portable mode stores settings in the PortableData folder beside NexoraOS-Portable.exe. No administrator rights are required. Windows appearance changes occur only after you choose Apply in the app."
-          Compress-Archive -Path "$portable\*" -DestinationPath .\artifacts\NexoraOS-Portable-x64.zip -CompressionLevel Optimal -Force
-      - name: Package smoke tests
-        shell: pwsh
-        run: |
-          $installer = Get-Item .\artifacts\installer\NexoraOS-Setup-x64.exe
-          $portableZip = Get-Item .\artifacts\NexoraOS-Portable-x64.zip
-          if ($installer.Length -lt 1MB) { throw "Installer is unexpectedly small." }
-          if ($portableZip.Length -lt 1MB) { throw "Portable archive is unexpectedly small." }
-          Add-Type -AssemblyName System.IO.Compression.FileSystem
-          $zip = [System.IO.Compression.ZipFile]::OpenRead($portableZip.FullName)
-          try {
-            $names = $zip.Entries.FullName
-            if ($names -notcontains "NexoraOS-Portable.exe") { throw "Portable executable missing from ZIP." }
-            if (!($names -contains "PortableData/README.txt")) { throw "PortableData folder missing from ZIP." }
-          } finally { $zip.Dispose() }
-      - name: Generate release notes and checksums
-        shell: pwsh
-        run: |
-          $tag = if ("${{ github.ref_type }}" -eq "tag") { "${{ github.ref_name }}" } else { "manual-${{ github.run_number }}" }
-          @"
-          # NEXORA OS $tag
-
-          Windows x64 distribution. Includes the self-contained .NET 8 WPF application, a per-user installer, and a portable ZIP.
-
-          - Installer: NexoraOS-Setup-x64.exe
-          - Portable: NexoraOS-Portable-x64.zip
-          - Portable settings are isolated in the PortableData folder.
-          - Installer preserves user settings during upgrades and uninstall.
-          - No code signature is claimed unless a signed release is configured separately.
-          "@ | Set-Content .\artifacts\NexoraOS-Release-Notes.md
-          $assets = @(".\artifacts\installer\NexoraOS-Setup-x64.exe", ".\artifacts\NexoraOS-Portable-x64.zip")
-          Get-FileHash $assets -Algorithm SHA256 | ForEach-Object { "$($_.Hash)  $([IO.Path]::GetFileName($_.Path))" } | Set-Content .\artifacts\NexoraOS-Checksums.txt
-      - name: Upload verified build artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: NexoraOS-Windows-x64
-          path: |
-            artifacts/installer/NexoraOS-Setup-x64.exe
-            artifacts/NexoraOS-Portable-x64.zip
-            artifacts/NexoraOS-Checksums.txt
-            artifacts/NexoraOS-Release-Notes.md
-          if-no-files-found: error
-          retention-days: 90
-      - name: Install and uninstall smoke test
-        shell: pwsh
-        run: |
-          $dataDir = Join-Path $env:APPDATA "NexoraOS"
-          New-Item -ItemType Directory -Force $dataDir | Out-Null
-          $configFile = Join-Path $dataDir "config.json"
-          $sentinel = '{"SchemaVersion":1,"ActiveProfile":"CI-Preserved-Profile"}'
-          Set-Content -Path $configFile -Value $sentinel -NoNewline
-          $installDir = Join-Path $env:RUNNER_TEMP "NexoraInstallerSmoke"
-          $setup = (Resolve-Path .\artifacts\installer\NexoraOS-Setup-x64.exe).Path
-          $install = Start-Process -FilePath $setup -ArgumentList @("/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/DIR=$installDir") -Wait -PassThru
-          if ($install.ExitCode -ne 0) { throw "Silent installer exited with code $($install.ExitCode)." }
-          if (!(Test-Path (Join-Path $installDir "NexoraOS.exe"))) { throw "Installed app executable is missing." }
-          $uninstaller = Join-Path $installDir "unins000.exe"
-          if (!(Test-Path $uninstaller)) { throw "Uninstaller was not installed." }
-          $remove = Start-Process -FilePath $uninstaller -ArgumentList @("/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART") -Wait -PassThru
-          if ($remove.ExitCode -ne 0) { throw "Uninstaller exited with code $($remove.ExitCode)." }
-          if (Test-Path $installDir) { throw "Uninstall left the application installation directory behind." }
-          if (!(Test-Path $configFile)) { throw "Uninstall removed user configuration unexpectedly." }
-          if ((Get-Content $configFile -Raw) -ne $sentinel) { throw "Installer overwrote existing user configuration." }
-
-      - name: Publish GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.create_release == true)
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || format('v1.0.0-manual-{0}', github.run_number) }}
-          name: NEXORA OS ${{ github.ref_type == 'tag' && github.ref_name || format('v1.0.0-manual-{0}', github.run_number) }}
-          body_path: artifacts/NexoraOS-Release-Notes.md
-          files: |
-            artifacts/installer/NexoraOS-Setup-x64.exe
-            artifacts/NexoraOS-Portable-x64.zip
-            artifacts/NexoraOS-Checksums.txt
-            artifacts/NexoraOS-Release-Notes.md
-          fail_on_unmatched_files: true
- } |
-            Sort-Object FullName -Descending | Select-Object -First 1
-          if (!$signtool) { throw "Windows SDK signtool.exe was not found." }
-          $file = ".\artifacts\installer\NexoraOS-Setup-x64.exe"
-          & $signtool.FullName sign /f $pfx /p $env:SIGNING_CERT_PASSWORD /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 $file
-          if ($LASTEXITCODE -ne 0) { throw "Installer signing failed." }
-          & $signtool.FullName verify /pa /v $file
-          if ($LASTEXITCODE -ne 0) { throw "Installer signature verification failed." }
-          Remove-Item $pfx -Force
-
-      - name: Create portable distribution
-        shell: pwsh
-        run: |
-          $portable = ".\artifacts\portable"
-          New-Item -ItemType Directory -Force $portable | Out-Null
-          Copy-Item .\artifacts\publish\* $portable -Recurse -Force
-          New-Item -ItemType Directory -Force "$portable\PortableData" | Out-Null
-          Set-Content -Path "$portable\PortableData\README.txt" -Value "Portable NEXORA data is stored here."
-          Set-Content -Path "$portable\PORTABLE-MODE.txt" -Value "NEXORA OS portable mode stores settings in the PortableData folder beside NexoraOS-Portable.exe. No administrator rights are required. Windows appearance changes occur only after you choose Apply in the app."
-          Compress-Archive -Path "$portable\*" -DestinationPath .\artifacts\NexoraOS-Portable-x64.zip -CompressionLevel Optimal -Force
-      - name: Package smoke tests
-        shell: pwsh
-        run: |
-          $installer = Get-Item .\artifacts\installer\NexoraOS-Setup-x64.exe
-          $portableZip = Get-Item .\artifacts\NexoraOS-Portable-x64.zip
-          if ($installer.Length -lt 1MB) { throw "Installer is unexpectedly small." }
-          if ($portableZip.Length -lt 1MB) { throw "Portable archive is unexpectedly small." }
-          Add-Type -AssemblyName System.IO.Compression.FileSystem
-          $zip = [System.IO.Compression.ZipFile]::OpenRead($portableZip.FullName)
-          try {
-            $names = $zip.Entries.FullName
-            if ($names -notcontains "NexoraOS-Portable.exe") { throw "Portable executable missing from ZIP." }
-            if (!($names -contains "PortableData/README.txt")) { throw "PortableData folder missing from ZIP." }
-          } finally { $zip.Dispose() }
-      - name: Generate release notes and checksums
-        shell: pwsh
-        run: |
-          $tag = if ("${{ github.ref_type }}" -eq "tag") { "${{ github.ref_name }}" } else { "manual-${{ github.run_number }}" }
-          @"
-          # NEXORA OS $tag
-
-          Windows x64 distribution. Includes the self-contained .NET 8 WPF application, a per-user installer, and a portable ZIP.
-
-          - Installer: NexoraOS-Setup-x64.exe
-          - Portable: NexoraOS-Portable-x64.zip
-          - Portable settings are isolated in the PortableData folder.
-          - Installer preserves user settings during upgrades and uninstall.
-          - No code signature is claimed unless a signed release is configured separately.
-          "@ | Set-Content .\artifacts\NexoraOS-Release-Notes.md
-          $assets = @(".\artifacts\installer\NexoraOS-Setup-x64.exe", ".\artifacts\NexoraOS-Portable-x64.zip")
-          Get-FileHash $assets -Algorithm SHA256 | ForEach-Object { "$($_.Hash)  $([IO.Path]::GetFileName($_.Path))" } | Set-Content .\artifacts\NexoraOS-Checksums.txt
-      - name: Upload verified build artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: NexoraOS-Windows-x64
-          path: |
-            artifacts/installer/NexoraOS-Setup-x64.exe
-            artifacts/NexoraOS-Portable-x64.zip
-            artifacts/NexoraOS-Checksums.txt
-            artifacts/NexoraOS-Release-Notes.md
-          if-no-files-found: error
-          retention-days: 90
-      - name: Install and uninstall smoke test
-        shell: pwsh
-        run: |
-          $dataDir = Join-Path $env:APPDATA "NexoraOS"
-          New-Item -ItemType Directory -Force $dataDir | Out-Null
-          $configFile = Join-Path $dataDir "config.json"
-          $sentinel = '{"SchemaVersion":1,"ActiveProfile":"CI-Preserved-Profile"}'
-          Set-Content -Path $configFile -Value $sentinel -NoNewline
-          $installDir = Join-Path $env:RUNNER_TEMP "NexoraInstallerSmoke"
-          $setup = (Resolve-Path .\artifacts\installer\NexoraOS-Setup-x64.exe).Path
-          $install = Start-Process -FilePath $setup -ArgumentList @("/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/DIR=$installDir") -Wait -PassThru
-          if ($install.ExitCode -ne 0) { throw "Silent installer exited with code $($install.ExitCode)." }
-          if (!(Test-Path (Join-Path $installDir "NexoraOS.exe"))) { throw "Installed app executable is missing." }
-          $uninstaller = Join-Path $installDir "unins000.exe"
-          if (!(Test-Path $uninstaller)) { throw "Uninstaller was not installed." }
-          $remove = Start-Process -FilePath $uninstaller -ArgumentList @("/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART") -Wait -PassThru
-          if ($remove.ExitCode -ne 0) { throw "Uninstaller exited with code $($remove.ExitCode)." }
-          if (Test-Path $installDir) { throw "Uninstall left the application installation directory behind." }
-          if (!(Test-Path $configFile)) { throw "Uninstall removed user configuration unexpectedly." }
-          if ((Get-Content $configFile -Raw) -ne $sentinel) { throw "Installer overwrote existing user configuration." }
-
-      - name: Publish GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.create_release == true)
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || format('v1.0.0-manual-{0}', github.run_number) }}
-          name: NEXORA OS ${{ github.ref_type == 'tag' && github.ref_name || format('v1.0.0-manual-{0}', github.run_number) }}
-          body_path: artifacts/NexoraOS-Release-Notes.md
-          files: |
-            artifacts/installer/NexoraOS-Setup-x64.exe
-            artifacts/NexoraOS-Portable-x64.zip
-            artifacts/NexoraOS-Checksums.txt
-            artifacts/NexoraOS-Release-Notes.md
-          fail_on_unmatched_files: true
- } |
-            Sort-Object FullName -Descending | Select-Object -First 1
-          if (!$signtool) { throw "Windows SDK signtool.exe was not found." }
-          foreach ($file in @(".\artifacts\publish\NexoraOS.exe", ".\artifacts\publish\NexoraOS-Portable.exe")) {
-            & $signtool.FullName sign /f $pfx /p $env:SIGNING_CERT_PASSWORD /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 $file
-            if ($LASTEXITCODE -ne 0) { throw "Signing failed for $file" }
-            & $signtool.FullName verify /pa /v $file
-            if ($LASTEXITCODE -ne 0) { throw "Signature verification failed for $file" }
-          }
-          Remove-Item $pfx -Force
-
-      - name: Build installer
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force .\artifacts\installer | Out-Null
-          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" .\installer\NexoraOS.iss
-          if ($LASTEXITCODE -ne 0) { throw "Inno Setup compilation failed" }
-          if (!(Test-Path .\artifacts\installer\NexoraOS-Setup-x64.exe)) { throw "Installer executable missing." }
-      - name: Create portable distribution
-        shell: pwsh
-        run: |
-          $portable = ".\artifacts\portable"
-          New-Item -ItemType Directory -Force $portable | Out-Null
-          Copy-Item .\artifacts\publish\* $portable -Recurse -Force
-          New-Item -ItemType Directory -Force "$portable\PortableData" | Out-Null
-          Set-Content -Path "$portable\PortableData\README.txt" -Value "Portable NEXORA data is stored here."
-          Set-Content -Path "$portable\PORTABLE-MODE.txt" -Value "NEXORA OS portable mode stores settings in the PortableData folder beside NexoraOS-Portable.exe. No administrator rights are required. Windows appearance changes occur only after you choose Apply in the app."
-          Compress-Archive -Path "$portable\*" -DestinationPath .\artifacts\NexoraOS-Portable-x64.zip -CompressionLevel Optimal -Force
-      - name: Package smoke tests
-        shell: pwsh
-        run: |
-          $installer = Get-Item .\artifacts\installer\NexoraOS-Setup-x64.exe
-          $portableZip = Get-Item .\artifacts\NexoraOS-Portable-x64.zip
-          if ($installer.Length -lt 1MB) { throw "Installer is unexpectedly small." }
-          if ($portableZip.Length -lt 1MB) { throw "Portable archive is unexpectedly small." }
-          Add-Type -AssemblyName System.IO.Compression.FileSystem
-          $zip = [System.IO.Compression.ZipFile]::OpenRead($portableZip.FullName)
-          try {
-            $names = $zip.Entries.FullName
-            if ($names -notcontains "NexoraOS-Portable.exe") { throw "Portable executable missing from ZIP." }
-            if (!($names -contains "PortableData/README.txt")) { throw "PortableData folder missing from ZIP." }
-          } finally { $zip.Dispose() }
-      - name: Generate release notes and checksums
-        shell: pwsh
-        run: |
-          $tag = if ("${{ github.ref_type }}" -eq "tag") { "${{ github.ref_name }}" } else { "manual-${{ github.run_number }}" }
-          @"
-          # NEXORA OS $tag
-
-          Windows x64 distribution. Includes the self-contained .NET 8 WPF application, a per-user installer, and a portable ZIP.
-
-          - Installer: NexoraOS-Setup-x64.exe
-          - Portable: NexoraOS-Portable-x64.zip
-          - Portable settings are isolated in the PortableData folder.
-          - Installer preserves user settings during upgrades and uninstall.
-          - No code signature is claimed unless a signed release is configured separately.
-          "@ | Set-Content .\artifacts\NexoraOS-Release-Notes.md
-          $assets = @(".\artifacts\installer\NexoraOS-Setup-x64.exe", ".\artifacts\NexoraOS-Portable-x64.zip")
-          Get-FileHash $assets -Algorithm SHA256 | ForEach-Object { "$($_.Hash)  $([IO.Path]::GetFileName($_.Path))" } | Set-Content .\artifacts\NexoraOS-Checksums.txt
-      - name: Upload verified build artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: NexoraOS-Windows-x64
-          path: |
-            artifacts/installer/NexoraOS-Setup-x64.exe
-            artifacts/NexoraOS-Portable-x64.zip
-            artifacts/NexoraOS-Checksums.txt
-            artifacts/NexoraOS-Release-Notes.md
-          if-no-files-found: error
-          retention-days: 90
-      - name: Install and uninstall smoke test
-        shell: pwsh
-        run: |
-          $dataDir = Join-Path $env:APPDATA "NexoraOS"
-          New-Item -ItemType Directory -Force $dataDir | Out-Null
-          $configFile = Join-Path $dataDir "config.json"
-          $sentinel = '{"SchemaVersion":1,"ActiveProfile":"CI-Preserved-Profile"}'
-          Set-Content -Path $configFile -Value $sentinel -NoNewline
-          $installDir = Join-Path $env:RUNNER_TEMP "NexoraInstallerSmoke"
-          $setup = (Resolve-Path .\artifacts\installer\NexoraOS-Setup-x64.exe).Path
-          $install = Start-Process -FilePath $setup -ArgumentList @("/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/DIR=$installDir") -Wait -PassThru
-          if ($install.ExitCode -ne 0) { throw "Silent installer exited with code $($install.ExitCode)." }
-          if (!(Test-Path (Join-Path $installDir "NexoraOS.exe"))) { throw "Installed app executable is missing." }
-          $uninstaller = Join-Path $installDir "unins000.exe"
-          if (!(Test-Path $uninstaller)) { throw "Uninstaller was not installed." }
-          $remove = Start-Process -FilePath $uninstaller -ArgumentList @("/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART") -Wait -PassThru
-          if ($remove.ExitCode -ne 0) { throw "Uninstaller exited with code $($remove.ExitCode)." }
-          if (Test-Path $installDir) { throw "Uninstall left the application installation directory behind." }
-          if (!(Test-Path $configFile)) { throw "Uninstall removed user configuration unexpectedly." }
-          if ((Get-Content $configFile -Raw) -ne $sentinel) { throw "Installer overwrote existing user configuration." }
-
-      - name: Publish GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.create_release == true)
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || format('v1.0.0-manual-{0}', github.run_number) }}
-          name: NEXORA OS ${{ github.ref_type == 'tag' && github.ref_name || format('v1.0.0-manual-{0}', github.run_number) }}
           body_path: artifacts/NexoraOS-Release-Notes.md
           files: |
             artifacts/installer/NexoraOS-Setup-x64.exe
