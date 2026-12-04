@@ -46,3 +46,42 @@ Filename: "{app}\{#AppExeName}"; Description: "Launch NEXORA OS"; Flags: nowait 
 
 ; User configuration and original-settings snapshots in %AppData%\NexoraOS
 ; are intentionally preserved by uninstall and installer upgrades.
+
+[Code]
+var
+  ThemePage: TInputOptionWizardPage;
+
+procedure InitializeWizard();
+begin
+  ThemePage := CreateInputOptionPage(wpSelectDir,
+    'Default appearance',
+    'Choose your starting NEXORA theme',
+    'This only sets the initial dashboard profile. You can change it later.',
+    True, False);
+  ThemePage.Add('Nexora Apple Glass');
+  ThemePage.Add('Windows 11 Fluent');
+  ThemePage.Add('AMOLED Black');
+  ThemePage.SelectedValueIndex := 0;
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  DataDir, ConfigPath, InitialConfig: String;
+begin
+  if CurStep = ssPostInstall then
+  begin
+    DataDir := ExpandConstant('{userappdata}\\NexoraOS');
+    ForceDirectories(DataDir);
+    ConfigPath := DataDir + '\\config.json';
+    if not FileExists(ConfigPath) then
+    begin
+      case ThemePage.SelectedValueIndex of
+        1: InitialConfig := '{"SchemaVersion":1,"ActiveProfile":"Windows 11 Fluent","DarkMode":true,"CenterTaskbar":true,"Transparency":true,"ApplyGeneratedWallpaper":false,"AccentColor":"#0078D4"}';
+        2: InitialConfig := '{"SchemaVersion":1,"ActiveProfile":"AMOLED Black","DarkMode":true,"CenterTaskbar":true,"Transparency":false,"ApplyGeneratedWallpaper":false,"AccentColor":"#4C9AFF"}';
+      else
+        InitialConfig := '{"SchemaVersion":1,"ActiveProfile":"Nexora Apple Glass","DarkMode":true,"CenterTaskbar":true,"Transparency":true,"ApplyGeneratedWallpaper":true,"AccentColor":"#5B9BFF"}';
+      end;
+      SaveStringToFile(ConfigPath, InitialConfig, False);
+    end;
+  end;
+end;
