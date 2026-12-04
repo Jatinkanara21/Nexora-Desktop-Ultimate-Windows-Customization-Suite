@@ -2,14 +2,20 @@ using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Input;
+using Microsoft.Win32;
 using Nexora.Models;
 using Nexora.Services;
+using Nexora.Overlays;
 namespace Nexora.ViewModels;
 public sealed class MainViewModel:INotifyPropertyChanged
 {
  private readonly ConfigurationService _store=new();
  private readonly WindowsAppearanceService _windows=new();
  private readonly ThemeEngineService _themes=new();
+ private readonly BackupRestoreService _backup=new();
+ private DynamicIslandWindow? _island;
+ private DesktopDockWindow? _dock;
+ private DesktopWidgetsWindow? _widgets;
  private DesktopConfiguration _configuration;
  private string _status="Choose Quick Setup or select a profile.";
  private string _selectedProfile="Nexora Apple Glass";
@@ -24,12 +30,49 @@ public sealed class MainViewModel:INotifyPropertyChanged
   ApplyCustomCommand=new RelayCommand(_=>Apply());
   RestoreCommand=new RelayCommand(_=>Restore());
   SaveCommand=new RelayCommand(_=>{_store.Save(Configuration);Status="Configuration saved locally.";});
+  ShowIslandCommand=new RelayCommand(_=>{_island ??= new DynamicIslandWindow();_island.Closed += (_,_)=>_island=null;_island.Show();_island.Activate();});
+  ShowDockCommand=new RelayCommand(_=>{_dock ??= new DesktopDockWindow();_dock.Closed += (_,_)=>_dock=null;_dock.Show();_dock.Activate();});
+  ShowWidgetsCommand=new RelayCommand(_=>{_widgets ??= new DesktopWidgetsWindow();_widgets.Closed += (_,_)=>_widgets=null;_widgets.Show();_widgets.Activate();});
+  ChooseWallpaperCommand=new RelayCommand(_=>ChooseWallpaper());
+  ExportBackupCommand=new RelayCommand(_=>ExportBackup());
+  ImportBackupCommand=new RelayCommand(_=>ImportBackup());
  }
  public string[] ProfileNames{get;}
  public string SelectedProfile{get=>_selectedProfile;set{_selectedProfile=value;Changed();}}
  public DesktopConfiguration Configuration{get=>_configuration;set{_configuration=value;Changed();}}
  public string Status{get=>_status;set{_status=value;Changed();}}
- public ICommand QuickSetupCommand{get;}public ICommand LoadProfileCommand{get;}public ICommand ApplyCustomCommand{get;}public ICommand RestoreCommand{get;}public ICommand SaveCommand{get;}
+ public ICommand QuickSetupCommand{get;} public ICommand LoadProfileCommand{get;} public ICommand ApplyCustomCommand{get;} public ICommand RestoreCommand{get;} public ICommand SaveCommand{get;}
+ public ICommand ShowIslandCommand{get;} public ICommand ShowDockCommand{get;} public ICommand ShowWidgetsCommand{get;} public ICommand ChooseWallpaperCommand{get;} public ICommand ExportBackupCommand{get;} public ICommand ImportBackupCommand{get;}
+ private void ChooseWallpaper()
+ {
+  var dialog=new OpenFileDialog{Title="Choose desktop wallpaper",Filter="Images|*.png;*.jpg;*.jpeg;*.bmp"};
+  if(dialog.ShowDialog()!=true)return;
+  Configuration.CustomWallpaperPath=dialog.FileName;
+  Configuration.ApplyGeneratedWallpaper=false;
+  try{_windows.Apply(Configuration);_store.Save(Configuration);Status="Custom wallpaper applied and saved.";Changed(nameof(Configuration));}
+  catch(Exception ex){Status="Wallpaper update failed: "+ex.Message;}
+ }
+ private void ExportBackup()
+ {
+  var dialog=new SaveFileDialog{Title="Export NEXORA backup",Filter="NEXORA backup (*.nexora)|*.nexora",FileName="Nexora-Backup-"+DateTime.Now.ToString("yyyyMMdd")+".nexora"};
+  if(dialog.ShowDialog()!=true)return;
+  try{var path=_backup.CreateBackup(dialog.FileName,Configuration,_store.LoadOriginal());Status="Backup exported: "+path;}
+  catch(Exception ex){Status="Backup export failed: "+ex.Message;}
+ }
+ private void ImportBackup()
+ {
+  var dialog=new OpenFileDialog{Title="Import NEXORA backup",Filter="NEXORA backup (*.nexora;*.zip)|*.nexora;*.zip"};
+  if(dialog.ShowDialog()!=true)return;
+  try
+  {
+   var data=_backup.ReadBackup(dialog.FileName);
+   Configuration=data.Configuration;_store.Save(Configuration);
+   if(data.Original is not null)_store.SaveOriginal(data.Original);
+   SelectedProfile=Configuration.ActiveProfile;
+   Status="Backup imported. Settings were loaded but not applied to Windows. Choose Apply when ready.";
+  }
+  catch(Exception ex){Status="Backup import failed: "+ex.Message;MessageBox.Show(ex.Message,"NEXORA backup error",MessageBoxButton.OK,MessageBoxImage.Warning);}
+ }
  private void LoadSelectedProfile()
  {
   var theme=_themes.GetBuiltIn(SelectedProfile);
