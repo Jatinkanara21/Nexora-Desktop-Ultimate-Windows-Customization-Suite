@@ -1,7 +1,7 @@
 name: Windows build
 on:
   push:
-    branches: [main, phase-1-foundation]
+    branches: [main, 'phase-*']
   pull_request:
   workflow_dispatch:
 jobs:
@@ -12,8 +12,17 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 8.0.x
-      - run: dotnet restore .\Nexora-OS.sln
-      - run: dotnet build .\Nexora-OS.sln -c Release --no-restore
+      - name: Validate theme JSON
+        shell: pwsh
+        run: |
+          Get-ChildItem .\configs -Recurse -Filter *.json | ForEach-Object {
+            Get-Content $_.FullName -Raw | ConvertFrom-Json | Out-Null
+            Write-Host "Valid JSON: $($_.FullName)"
+          }
+      - name: Restore
+        run: dotnet restore .\Nexora-OS.sln
+      - name: Build with diagnostics
+        run: dotnet build .\Nexora-OS.sln -c Release --no-restore -v:minimal
       - name: Publish self-contained Windows app
         run: dotnet publish .\src\Nexora.App\Nexora.App.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o .\artifacts\Nexora-win-x64
       - uses: actions/upload-artifact@v4
