@@ -5,7 +5,8 @@ namespace Nexora.Services;
 public sealed class ThemeEngineService
 {
  private readonly JsonSerializerOptions _json=new(){WriteIndented=true,PropertyNameCaseInsensitive=true};
- private readonly string _folder=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),"NexoraOS","themes");
+ private readonly string _folder=Path.Combine(GetDataRoot(),"themes");
+ private static string GetDataRoot(){var path=Environment.GetEnvironmentVariable("NEXORA_DATA_DIR");return string.IsNullOrWhiteSpace(path)?Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),"NexoraOS"):Path.GetFullPath(path);}
  public IReadOnlyList<ThemeDefinition> BuiltInThemes { get; } =
  [
   new(){Name="Nexora Apple Glass",Description="Midnight glass with a blue accent.",Background="#0C111B",Surface="#17243A",Accent="#5B9BFF",DarkMode=true,Transparency=true,CenterTaskbar=true,UseGeneratedWallpaper=true},
