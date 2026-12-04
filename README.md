@@ -2,7 +2,7 @@
 
 A native Windows 11 desktop personalization suite built with C# and WPF.
 
-**Current status: Phases 1–9 implementation modules.**
+**Current status: Phases 1–9 implementation modules plus Windows x64 packaging work in progress.**
 
 ## Implemented
 - WPF dashboard with Quick Setup and Custom Setup.
@@ -37,3 +37,19 @@ Configuration and original snapshot are stored under `%AppData%\\NexoraOS`. Gene
 Some Windows preferences may require Explorer refresh or sign-out. NEXORA overlays are ordinary application windows, not replacements for protected Windows shell components.
 
 GitHub Actions validates JSON profiles, builds on Windows, publishes a self-contained win-x64 app, and uploads it as a workflow artifact.
+
+
+## Windows distribution
+
+The Windows release workflow is defined in `.github/workflows/windows-release.yml`. It builds a self-contained .NET 8 x64 application, packages a per-user Inno Setup installer, creates a portable ZIP, performs package smoke checks, and uploads the outputs. A GitHub Release is created only for a version tag (`v*`) or an explicitly enabled manual release workflow run.
+
+Expected release assets:
+- `NexoraOS-Setup-x64.exe` — per-user installer, Start menu shortcut, optional desktop shortcut, optional sign-in startup, and standard uninstaller.
+- `NexoraOS-Portable-x64.zip` — no-install distribution with `NexoraOS-Portable.exe` and a `PortableData` folder.
+- `NexoraOS-Checksums.txt` and `NexoraOS-Release-Notes.md`.
+
+The installed application stores settings in `%AppData%\NexoraOS`. The portable executable stores configuration, custom themes, backups, and generated wallpaper data in `PortableData` beside the executable. Portable mode does not automatically apply Windows changes; the user must explicitly choose Apply in the dashboard.
+
+The installer is per-user and does not request administrator elevation. Uninstall removes the installed application and shortcuts but intentionally preserves user configuration and original-settings snapshots. No digital signature is claimed unless a valid signing certificate is configured and the release pipeline is extended to sign and verify the artifacts.
+
+**Release status:** Packaging source and CI workflow are committed on the phase-10 branch. A release asset is not considered available until the Windows workflow passes and the resulting GitHub Release is verified.
