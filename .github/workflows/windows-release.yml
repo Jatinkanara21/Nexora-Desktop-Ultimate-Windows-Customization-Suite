@@ -54,12 +54,12 @@ jobs:
           Copy-Item .\artifacts\publish\NexoraOS.exe .\artifacts\publish\NexoraOS-Portable.exe
 
       - name: Sign application binaries when certificate is configured
-        if: ${{ secrets.NEXORA_SIGNING_CERT_BASE64 != '' && secrets.NEXORA_SIGNING_CERT_PASSWORD != '' }}
         shell: pwsh
         env:
           SIGNING_CERT_BASE64: ${{ secrets.NEXORA_SIGNING_CERT_BASE64 }}
           SIGNING_CERT_PASSWORD: ${{ secrets.NEXORA_SIGNING_CERT_PASSWORD }}
         run: |
+          if ([string]::IsNullOrWhiteSpace($env:SIGNING_CERT_BASE64) -or [string]::IsNullOrWhiteSpace($env:SIGNING_CERT_PASSWORD)) { Write-Host "No signing certificate configured; skipping signing."; exit 0 }
           $pfx = Join-Path $env:RUNNER_TEMP "nexora-signing.pfx"
           [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:SIGNING_CERT_BASE64))
           $signtool = Get-ChildItem "$env:ProgramFiles(x86)\Windows Kits\10\bin" -Filter signtool.exe -Recurse -ErrorAction Stop |
@@ -72,12 +72,12 @@ jobs:
           if (!(Test-Path .\artifacts\installer\NexoraOS-Setup-x64.exe)) { throw "Installer executable missing." }
 
       - name: Sign installer when certificate is configured
-        if: ${{ secrets.NEXORA_SIGNING_CERT_BASE64 != '' && secrets.NEXORA_SIGNING_CERT_PASSWORD != '' }}
         shell: pwsh
         env:
           SIGNING_CERT_BASE64: ${{ secrets.NEXORA_SIGNING_CERT_BASE64 }}
           SIGNING_CERT_PASSWORD: ${{ secrets.NEXORA_SIGNING_CERT_PASSWORD }}
         run: |
+          if ([string]::IsNullOrWhiteSpace($env:SIGNING_CERT_BASE64) -or [string]::IsNullOrWhiteSpace($env:SIGNING_CERT_PASSWORD)) { Write-Host "No signing certificate configured; skipping signing."; exit 0 }
           $pfx = Join-Path $env:RUNNER_TEMP "nexora-signing.pfx"
           [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:SIGNING_CERT_BASE64))
           $signtool = Get-ChildItem "$env:ProgramFiles(x86)\Windows Kits\10\bin" -Filter signtool.exe -Recurse -ErrorAction Stop |
