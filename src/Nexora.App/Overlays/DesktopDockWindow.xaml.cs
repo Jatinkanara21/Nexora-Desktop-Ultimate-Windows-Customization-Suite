@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using Nexora.Models;
 namespace Nexora.Overlays;
@@ -9,6 +10,7 @@ public partial class DesktopDockWindow : Window
 {
  private readonly IList<DockShortcut> _shortcuts;
  private readonly Action? _onChanged;
+ private Point _dragStart;
  public DesktopDockWindow(IList<DockShortcut>? shortcuts = null, Action? onChanged = null)
  {
   InitializeComponent();
@@ -30,13 +32,40 @@ public partial class DesktopDockWindow : Window
  {
   var button = new Button
   {
-   Content = title, Tag = target, Margin = new Thickness(3), Padding = new Thickness(12,9,12,9),
+   Content = title, Tag = target, DataContext = custom, Margin = new Thickness(3), Padding = new Thickness(12,9,12,9),
    Background = new SolidColorBrush(Color.FromRgb(38,59,86)), Foreground = Brushes.White, BorderThickness = new Thickness(0),
    MinWidth = 76, ToolTip = custom is null ? title : custom.Target
   };
   button.Click += Launch_Click;
   if (custom is not null)
   {
+   button.AllowDrop = true;
+   button.PreviewMouseLeftButtonDown += (_, e) => _dragStart = e.GetPosition(button);
+   button.PreviewMouseMove += (_, e) =>
+   {
+    if (e.LeftButton != MouseButtonState.Pressed) return;
+    var current = e.GetPosition(button);
+    if (Math.Abs(current.X - _dragStart.X) < SystemParameters.MinimumHorizontalDragDistance &&
+        Math.Abs(current.Y - _dragStart.Y) < SystemParameters.MinimumVerticalDragDistance) return;
+    DragDrop.DoDragDrop(button, custom, DragDropEffects.Move);
+   };
+   button.DragOver += (_, e) =>
+   {
+    e.Effects = e.Data.GetDataPresent(typeof(DockShortcut)) ? DragDropEffects.Move : DragDropEffects.None;
+    e.Handled = true;
+   };
+   button.Drop += (_, e) =>
+   {
+    if (e.Data.GetData(typeof(DockShortcut)) is not DockShortcut dragged || ReferenceEquals(dragged, custom)) return;
+    var oldIndex = _shortcuts.IndexOf(dragged);
+    var newIndex = _shortcuts.IndexOf(custom);
+    if (oldIndex < 0 || newIndex < 0) return;
+    _shortcuts.RemoveAt(oldIndex);
+    _shortcuts.Insert(newIndex, dragged);
+    _onChanged?.Invoke();
+    BuildDock();
+    e.Handled = true;
+   };
    var menu = new ContextMenu();
    var remove = new MenuItem { Header = "Remove shortcut" };
    remove.Click += (_, _) => { _shortcuts.Remove(custom); _onChanged?.Invoke(); BuildDock(); };

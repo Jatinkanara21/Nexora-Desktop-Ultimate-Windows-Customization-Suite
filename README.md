@@ -2,21 +2,23 @@
 
 A native Windows 11 desktop personalization suite built with C# and WPF.
 
-**Current status: Phases 1–4 implementation modules.**
+**Current status: Phases 1–9 implementation modules.**
 
 ## Implemented
 - WPF dashboard with Quick Setup and Custom Setup.
 - Versioned JSON theme engine with nine built-in profiles, plus custom theme JSON import/export.
 - Reversible current-user Windows dark/light, transparency, taskbar alignment, and File Explorer preferences (file extensions, hidden files, default opening location, compact view).
 - Generated Nexora wallpaper and custom PNG/JPG/JPEG/BMP wallpaper selection.
+- Persistent wallpaper playlist with timed slideshow controls.
 - Native Dynamic Island overlay with live local clock and date.
 - Bottom dock with working Explorer, Notepad, Windows Settings, and default-browser launchers.
 - Add custom `.exe` application shortcuts from the dashboard; shortcuts are persisted and can be removed from the dock context menu.
+- Drag-and-drop reordering of custom dock shortcuts; order is persisted in the NEXORA configuration.
 - Local system overview widget: clock, date, OS version, logical processor count, and uptime.
 - Portable `.nexora` backup export/import for configuration and original settings snapshot.
 
 ## Not implemented yet
-Media-session integration, battery and notification indicators, dock drag/reordering, auto-hide and multi-monitor dock placement, per-monitor wallpapers, additional version-aware taskbar/Start/Explorer settings, privacy-controlled notification and clipboard tools, full visual theme editor and live preview, installer/uninstaller, signing, accessibility, and release hardening remain future phases.
+Media-session integration, battery and notification indicators, dock auto-hide and multi-monitor dock placement, per-monitor wallpapers, additional version-aware taskbar/Start/Explorer settings, privacy-controlled notification and clipboard tools, full visual theme editor and live preview, installer/uninstaller, signing, accessibility, and release hardening remain future phases.
 
 ## Build
 Requires Windows 11 and .NET 8 SDK. Run `dotnet restore .\\Nexora-OS.sln` then `dotnet build .\\Nexora-OS.sln -c Release`.
