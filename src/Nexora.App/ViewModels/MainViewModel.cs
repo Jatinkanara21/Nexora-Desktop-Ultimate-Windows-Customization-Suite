@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Input;
+using System.Windows.Threading;
 using Microsoft.Win32;
 using Nexora.Models;
 using Nexora.Services;
@@ -17,6 +18,8 @@ public sealed class MainViewModel:INotifyPropertyChanged
  private DynamicIslandWindow? _island;
  private DesktopDockWindow? _dock;
  private DesktopWidgetsWindow? _widgets;
+ private readonly DispatcherTimer _wallpaperTimer;
+ private int _wallpaperIndex=-1;
  private DesktopConfiguration _configuration;
  private string _status="Choose Quick Setup or select a profile.";
  private string _selectedProfile="Nexora Apple Glass";
@@ -24,6 +27,9 @@ public sealed class MainViewModel:INotifyPropertyChanged
  public MainViewModel()
  {
   _configuration=_store.Load();
+  _wallpaperTimer=new DispatcherTimer();
+  _wallpaperTimer.Tick+=(_,_)=>AdvanceWallpaper();
+  if(_configuration.WallpaperSlideshowEnabled&&_configuration.WallpaperPlaylistPaths.Count>1) StartWallpaperSlideshow();
   ProfileNames=_themes.BuiltInThemes.Select(t=>t.Name).ToArray();
   _selectedProfile=ProfileNames.Contains(_configuration.ActiveProfile)?_configuration.ActiveProfile:"Nexora Apple Glass";
   QuickSetupCommand=new RelayCommand(_=>{SelectedProfile="Nexora Apple Glass";LoadSelectedProfile();Apply();});
@@ -36,6 +42,9 @@ public sealed class MainViewModel:INotifyPropertyChanged
   AddDockShortcutCommand=new RelayCommand(_=>AddDockShortcut());
   ShowWidgetsCommand=new RelayCommand(_=>{_widgets ??= new DesktopWidgetsWindow();_widgets.Closed += (_,_)=>_widgets=null;_widgets.Show();_widgets.Activate();});
   ChooseWallpaperCommand=new RelayCommand(_=>ChooseWallpaper());
+  AddWallpaperPlaylistCommand=new RelayCommand(_=>AddWallpaperPlaylist());
+  StartWallpaperSlideshowCommand=new RelayCommand(_=>StartWallpaperSlideshow());
+  StopWallpaperSlideshowCommand=new RelayCommand(_=>StopWallpaperSlideshow());
   ExportBackupCommand=new RelayCommand(_=>ExportBackup());
   ImportBackupCommand=new RelayCommand(_=>ImportBackup());
  }
@@ -44,7 +53,7 @@ public sealed class MainViewModel:INotifyPropertyChanged
  public DesktopConfiguration Configuration{get=>_configuration;set{_configuration=value;Changed();}}
  public string Status{get=>_status;set{_status=value;Changed();}}
  public ICommand QuickSetupCommand{get;} public ICommand LoadProfileCommand{get;} public ICommand ApplyCustomCommand{get;} public ICommand RestoreCommand{get;} public ICommand SaveCommand{get;}
- public ICommand ShowIslandCommand{get;} public ICommand ShowDockCommand{get;} public ICommand AddDockShortcutCommand{get;} public ICommand ShowWidgetsCommand{get;} public ICommand ChooseWallpaperCommand{get;} public ICommand ExportBackupCommand{get;} public ICommand ImportBackupCommand{get;}
+ public ICommand ShowIslandCommand{get;} public ICommand ShowDockCommand{get;} public ICommand AddDockShortcutCommand{get;} public ICommand ShowWidgetsCommand{get;} public ICommand ChooseWallpaperCommand{get;} public ICommand AddWallpaperPlaylistCommand{get;} public ICommand StartWallpaperSlideshowCommand{get;} public ICommand StopWallpaperSlideshowCommand{get;} public ICommand ExportBackupCommand{get;} public ICommand ImportBackupCommand{get;}
  private void AddDockShortcut()
  {
   var dialog=new OpenFileDialog{Title="Add an application to the NEXORA dock",Filter="Windows applications (*.exe)|*.exe",CheckFileExists=true};
@@ -66,6 +75,54 @@ public sealed class MainViewModel:INotifyPropertyChanged
   _dock=null;
   Status="Application shortcut saved. Reopen the dock to see it.";
   Changed(nameof(Configuration));
+ }
+ private void AddWallpaperPlaylist()
+ {
+  var dialog=new OpenFileDialog{Title="Add images to wallpaper slideshow",Filter="Wallpaper images|*.png;*.jpg;*.jpeg;*.bmp",Multiselect=true,CheckFileExists=true};
+  if(dialog.ShowDialog()!=true)return;
+  foreach(var file in dialog.FileNames)
+  {
+   var path=Path.GetFullPath(file);
+   if(File.Exists(path)&&!Configuration.WallpaperPlaylistPaths.Contains(path,StringComparer.OrdinalIgnoreCase))Configuration.WallpaperPlaylistPaths.Add(path);
+  }
+  _store.Save(Configuration);
+  Status=$"Wallpaper playlist contains {Configuration.WallpaperPlaylistPaths.Count} image(s). Add at least two to start slideshow.";
+  Changed(nameof(Configuration));
+ }
+ private void StartWallpaperSlideshow()
+ {
+  var valid=Configuration.WallpaperPlaylistPaths.Where(File.Exists).ToList();
+  if(valid.Count<2){Status="Add at least two existing wallpaper images before starting the slideshow.";return;}
+  var minutes=Math.Clamp(Configuration.WallpaperSlideshowIntervalMinutes,1,1440);
+  Configuration.WallpaperSlideshowIntervalMinutes=minutes;
+  Configuration.WallpaperSlideshowEnabled=true;
+  _wallpaperTimer.Interval=TimeSpan.FromMinutes(minutes);
+  _wallpaperIndex=-1;
+  _wallpaperTimer.Start();
+  AdvanceWallpaper();
+  _store.Save(Configuration);
+  Status=$"Wallpaper slideshow started. Images change every {minutes} minute(s).";
+ }
+ private void StopWallpaperSlideshow()
+ {
+  _wallpaperTimer.Stop();
+  Configuration.WallpaperSlideshowEnabled=false;
+  _store.Save(Configuration);
+  Status="Wallpaper slideshow stopped.";
+ }
+ private void AdvanceWallpaper()
+ {
+  var valid=Configuration.WallpaperPlaylistPaths.Where(File.Exists).ToList();
+  if(valid.Count==0){StopWallpaperSlideshow();Status="Slideshow stopped because no playlist images are available.";return;}
+  _wallpaperIndex=(_wallpaperIndex+1)%valid.Count;
+  try
+  {
+   _windows.ApplyWallpaper(valid[_wallpaperIndex]);
+   Configuration.CustomWallpaperPath=valid[_wallpaperIndex];
+   Configuration.ApplyGeneratedWallpaper=false;
+   _store.Save(Configuration);
+  }
+  catch(Exception ex){Status="Wallpaper slideshow error: "+ex.Message;StopWallpaperSlideshow();}
  }
  private void ChooseWallpaper()
  {
