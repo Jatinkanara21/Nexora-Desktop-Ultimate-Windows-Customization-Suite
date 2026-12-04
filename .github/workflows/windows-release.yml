@@ -65,7 +65,7 @@ jobs:
           New-Item -ItemType Directory -Force $portable | Out-Null
           Copy-Item .\artifacts\publish\* $portable -Recurse -Force
           New-Item -ItemType Directory -Force "$portable\PortableData" | Out-Null
-          Set-Content -Path "$portable\PortableData\.keep" -Value "Portable NEXORA data is stored here."
+          Set-Content -Path "$portable\PortableData\README.txt" -Value "Portable NEXORA data is stored here."
           Set-Content -Path "$portable\PORTABLE-MODE.txt" -Value "NEXORA OS portable mode stores settings in the PortableData folder beside NexoraOS-Portable.exe. No administrator rights are required. Windows appearance changes occur only after you choose Apply in the app."
           Compress-Archive -Path "$portable\*" -DestinationPath .\artifacts\NexoraOS-Portable-x64.zip -CompressionLevel Optimal -Force
       - name: Package smoke tests
@@ -80,7 +80,7 @@ jobs:
           try {
             $names = $zip.Entries.FullName
             if ($names -notcontains "NexoraOS-Portable.exe") { throw "Portable executable missing from ZIP." }
-            if (!($names -contains "PortableData/.keep")) { throw "PortableData folder missing from ZIP." }
+            if (!($names -contains "PortableData/README.txt")) { throw "PortableData folder missing from ZIP." }
           } finally { $zip.Dispose() }
       - name: Generate release notes and checksums
         shell: pwsh
