@@ -10,6 +10,9 @@ public sealed class DesktopConfiguration
  public string AccentColor { get; set; } = "#5B9BFF";
  public string? CustomWallpaperPath { get; set; }
  public List<DockShortcut> DockShortcuts { get; set; } = [];
+ public List<string> WallpaperPlaylistPaths { get; set; } = [];
+ public bool WallpaperSlideshowEnabled { get; set; }
+ public int WallpaperSlideshowIntervalMinutes { get; set; } = 30;
 }
 public sealed class WindowsSettingsSnapshot
 {
