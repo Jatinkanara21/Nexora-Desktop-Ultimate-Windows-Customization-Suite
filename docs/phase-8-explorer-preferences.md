@@ -8,6 +8,5 @@
 - Capture each current-user registry preference before the first NEXORA apply and restore the saved values through the existing restore workflow.
 
 ## Safety and compatibility
-- Uses current-user Explorer Advanced registry preference values; no protected files or shell binaries are patched.
 - Changes may require closing and reopening File Explorer or restarting Explorer to become visible.
 - These preferences are stored under the current user's Explorer Advanced key; they do not affect other Windows accounts.
